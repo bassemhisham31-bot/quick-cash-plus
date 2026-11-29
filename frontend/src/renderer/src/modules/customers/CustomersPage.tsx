@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useAppStore } from '../../store/appStore'
 import { StatementModal } from '../../components/StatementModal'
 import { StatementLinkModal } from '../../components/StatementLinkModal'
-import { alertDialog } from '../../components/ConfirmDialogHost'
+import { alertDialog, confirmDialog } from '../../components/ConfirmDialogHost'
 import { formatCurrency as currency } from '../../lib/currency'
 import { playSound } from '../../lib/sounds'
 import type { CustomerView, PaymentMethod, StatementView, Treasury, VendorView } from '../../../../shared/types'
@@ -179,6 +179,20 @@ export function CustomersPage(): JSX.Element {
     refresh()
   }
 
+  async function handleDeleteCustomer(customer: CustomerView): Promise<void> {
+    const ok = await confirmDialog(
+      `حذف العميل «${customer.name}»؟\nهيختفي من القوايم والتقارير، وفواتيره القديمة هتفضل محفوظة.${Math.abs(customer.balance) > 0.005 ? '\n⚠️ رصيده مش صفر، والحذف هيترفض.' : ''}`,
+      { confirmLabel: 'احذف العميل', danger: true }
+    )
+    if (!ok) return
+    try {
+      await window.api.customers.delete(customer.id)
+      setAllCustomers(await window.api.customers.list(''))
+    } catch (err: any) {
+      await alertDialog(err?.message ?? 'تعذر حذف العميل')
+    }
+  }
+
   async function handleToggleLoyalty(customer: CustomerView): Promise<void> {
     await window.api.customers.updateLoyaltyEnabled(customer.id, !customer.loyaltyEnabled)
     refresh()
@@ -266,6 +280,20 @@ export function CustomersPage(): JSX.Element {
                 >
                   ✏️ تعديل
                 </button>
+                {user?.role === 'admin' && (
+                  <button
+                    type="button"
+                    className="qcp-btn qcp-btn-secondary"
+                    style={{ padding: '2px 10px', fontSize: 12, color: 'var(--qcp-danger, #c0392b)' }}
+                    title="حذف العميل (للأدمن)"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      void handleDeleteCustomer(c)
+                    }}
+                  >
+                    🗑️ حذف
+                  </button>
+                )}
                 <span className={`qcp-pill ${c.balance > 0 ? 'critical' : 'success'}`}>
                   {c.balance > 0 ? t('parties.debtor') : t('parties.settled')}
                 </span>

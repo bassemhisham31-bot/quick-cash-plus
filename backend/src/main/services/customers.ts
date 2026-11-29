@@ -1,6 +1,7 @@
 import { getDb } from '../db'
 import { utcToLocal } from './timezone'
 import { assertBranchAccess } from './branchScope'
+import { isActorMeta } from '../../shared/activityActor'
 import { loadTreasuryRows } from './treasuries'
 import type { CustomerInput, CustomerView, PaymentMethod, StatementEntry, StatementFilter, StatementView } from '../../shared/types'
 
@@ -94,6 +95,32 @@ export async function updateCustomer(
     args: [name, (input.phone ?? '').trim() || null, (input.address ?? '').trim() || null, (input.notes ?? '').trim() || null, (input.customerType ?? '').trim() || null, Math.max(0, Number(input.creditLimit) || 0), customerId]
   })
   return fetchCustomerView(customerId)
+}
+
+/**
+ * حذف عميل (للأدمن فقط): حذف «ناعم» — العميل بيختفي من القوايم والتقارير، لكن فواتيره وحركاته القديمة
+ * بتفضل محفوظة. بيترفض لو رصيده مش صفر (عشان إجمالي المديونية ما يتغيرش من غير ما حد ياخد باله) أو لو هو العميل النقدي الافتراضي.
+ */
+export async function deleteCustomer(customerId: number, actor?: unknown): Promise<{ id: number; name: string }> {
+  const db = getDb()
+  const userId = isActorMeta(actor) ? actor.userId : null
+  const role = userId ? ((await db.execute({ sql: 'SELECT role FROM users WHERE id = ?', args: [userId] })).rows[0] as any)?.role : null
+  if (role !== 'admin') throw new Error('حذف العميل للأدمن فقط')
+  const row = (await db.execute({ sql: 'SELECT id, name, balance, is_walk_in FROM customers WHERE id = ? AND deleted_at IS NULL', args: [customerId] })).rows[0] as any
+  if (!row) throw new Error('العميل غير موجود')
+  if (row.is_walk_in) throw new Error('العميل النقدي الافتراضي لا يمكن حذفه')
+  const balance = Math.round(Number(row.balance) * 100) / 100
+  if (Math.abs(balance) > 0.005) throw new Error(`لا يمكن حذف العميل لأن رصيده ${balance} (لازم يكون صفر). سدّد أو سوّي الرصيد الأول`)
+  const tx = await db.transaction('write')
+  try {
+    await tx.execute({ sql: "UPDATE customers SET deleted_at = datetime('now'), linked_vendor_id = NULL WHERE id = ?", args: [customerId] })
+    await tx.execute({ sql: 'DELETE FROM customer_statement_links WHERE customer_id = ?', args: [customerId] })
+    await tx.commit()
+  } catch (err) {
+    await tx.rollback()
+    throw err
+  }
+  return { id: Number(row.id), name: String(row.name) }
 }
 
 export async function updateCustomerLoyaltyEnabled(customerId: number, enabled: boolean): Promise<CustomerView> {

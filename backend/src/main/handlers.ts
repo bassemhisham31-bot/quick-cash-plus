@@ -177,6 +177,7 @@ import { getNotifications } from './services/notifications'
 import {
   createCustomer,
   updateCustomer,
+  deleteCustomer,
   getCustomerStatement,
   linkCustomerVendor,
   listCustomers,
@@ -443,6 +444,7 @@ export function buildHandlerMap(): Record<string, ChannelHandler> {
     'customers:create': (input: CustomerInput) => createCustomer(input),
     'customers:update': (customerId: number, input: { name: string; phone: string; address?: string; notes?: string; customerType?: string; creditLimit?: number }) =>
       updateCustomer(customerId, input),
+    'customers:delete': (customerId: number, actor?: unknown) => deleteCustomer(customerId, actor),
     'customers:exportExcel': () => exportCustomersToExcel(),
     'customers:importExcel': (dataBase64: string) => importCustomersFromExcel(dataBase64),
     'customers:sendStatementWhatsApp': (customerId: number, filter?: StatementFilter) =>
