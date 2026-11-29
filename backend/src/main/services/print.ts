@@ -1093,13 +1093,53 @@ function shiftItemsTableHtml(report: ShiftSummaryReport): string {
   </table>`
 }
 
-function buildThermalShiftSummaryHtml(
+/** أرقام إنجليزي ثابتة لورقة إقفال الوردية الحرارية (بتظهر أوضح لما تتطبع كصورة) */
+const shiftNum = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const shiftQty = new Intl.NumberFormat('en-US', { maximumFractionDigits: 3 })
+
+/** 'YYYY-MM-DD HH:MM[:SS]' → 'DD/MM/YYYY HH:MM' (لو الشكل مختلف بيرجع زي ما هو) */
+function shiftDateTime(value: string | null): string {
+  if (!value) return '—'
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(value)
+  return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}` : value
+}
+
+function shiftItemsTableLatinHtml(report: ShiftSummaryReport): string {
+  if (!report.itemsSold.length) return '<p style="text-align:center">لا توجد أصناف مباعة في الوردية</p>'
+  const rows = report.itemsSold
+    .map(
+      (i) =>
+        `<tr><td class="n">${escapeHtml(i.name)}</td><td class="q">${shiftQty.format(i.qty)}</td><td class="t">${shiftNum.format(i.total)}</td></tr>`
+    )
+    .join('')
+  const totalQty = report.itemsSold.reduce((s, i) => s + i.qty, 0)
+  const total = report.itemsSold.reduce((s, i) => s + i.total, 0)
+  return `<table class="items-sold">
+    <thead><tr><th class="n">الصنف</th><th class="q">الكمية</th><th class="t">الإجمالي</th></tr></thead>
+    <tbody>${rows}</tbody>
+    <tfoot><tr><td class="n">الإجمالي (${report.itemsSold.length})</td><td class="q">${shiftQty.format(totalQty)}</td><td class="t">${shiftNum.format(total)}</td></tr></tfoot>
+  </table>`
+}
+
+export function buildThermalShiftSummaryHtml(
   report: ShiftSummaryReport,
   printSettings: PrintSettings,
   store: StoreSettings,
   detailed = false
 ): string {
   const { widthMm, contentWidthMm, offsetMm } = thermalCalibration(printSettings)
+  const sumBy = (m: string): number => report.salesByMethod.filter((x) => x.method === m).reduce((s, x) => s + x.total, 0)
+  const cashSales = sumBy('cash')
+  const cardSales = sumBy('card')
+  // باقي الطرق (آجل/محفظة/فودافون…) بتتعرض كل واحدة في سطر لو ليها قيمة
+  const otherMethods = report.salesByMethod.filter((x) => x.method !== 'cash' && x.method !== 'card' && x.total !== 0)
+  const net = cashSales - report.totalExpenses
+  const phones = (store.phone ?? '')
+    .split(/[\n,،;/|]+|\s+-\s+/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+  const row = (label: string, value: string): string =>
+    `<div class="r"><span class="v" dir="ltr">${value}</span><span class="l">${label}</span></div>`
 
   return `<!doctype html>
 <html dir="rtl" lang="ar">
@@ -1108,56 +1148,57 @@ function buildThermalShiftSummaryHtml(
 <style>
   ${BASE_STYLE}
   @page { size: ${widthMm}mm auto; margin: 0; }
-  body { font-family: Tahoma, Arial, sans-serif; margin: 0; padding: 0; color: #000; font-size: 12px; }
-  .receipt { width: ${contentWidthMm}mm; margin-left: ${offsetMm}mm; margin-right: auto; text-align: center; }
-  .logo { max-width: 55mm; max-height: 20mm; margin-bottom: 4px; }
-  h1 { font-size: 15px; margin: 0 0 2px; }
-  p.store-meta { margin: 0 0 2px; font-size: 10.5px; color: #333; }
-  hr { border: none; border-top: 1px dashed #666; margin: 6px 0; }
-  .info-line { display: flex; justify-content: space-between; font-size: 10.5px; text-align: start; margin: 2px 0; }
-  .totals-row { display: flex; justify-content: space-between; font-size: 11.5px; padding: 1px 0; text-align: start; }
-  .grand-total { display: flex; justify-content: space-between; font-weight: bold; font-size: 15px; margin-top: 4px; }
-  .diff-ok { color: #146356; }
-  .diff-bad { color: #a23a2e; }
-  .items-sold { width: 100%; border-collapse: collapse; font-size: 10.5px; margin-top: 2px; }
-  .items-sold th { border-bottom: 1px solid #000; padding: 2px 0; }
-  .items-sold td { padding: 2px 0; border-bottom: 1px dotted #999; }
-  .items-sold tfoot td { font-weight: bold; border-top: 1px solid #000; border-bottom: none; }
-  .items-sold .n { text-align: start; }
+  * { color: #000 !important; font-weight: 700 !important; }
+  body { font-family: Tahoma, Arial, sans-serif; margin: 0; padding: 0; color: #000; font-size: 14px; }
+  .receipt { width: ${contentWidthMm}mm; margin-left: ${offsetMm}mm; margin-right: auto; padding: 2mm 1mm; }
+  .head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+  .head .title { font-size: 17px; }
+  .head .store { font-size: 14px; }
+  .meta { font-size: 14px; margin: 3px 0; }
+  .meta2 { display: flex; justify-content: space-between; font-size: 14px; margin: 3px 0; white-space: nowrap; }
+  .dt { font-size: 12.5px; }
+  .line { border-top: 2px solid #000; margin: 6px 0 10px; }
+  .r { display: flex; justify-content: space-between; align-items: baseline; font-size: 15px; margin: 7px 0; }
+  .r .v { text-align: left; font-size: 16px; }
+  .r .l { text-align: right; }
+  .sign { font-size: 14px; margin: 10px 0 4px; }
+  .foot { text-align: center; margin-top: 12px; font-size: 14px; }
+  .items-sold { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 2px; }
+  .items-sold th { border-bottom: 2px solid #000; padding: 2px 0; }
+  .items-sold td { padding: 2px 0; border-bottom: 1px dotted #000; }
+  .items-sold tfoot td { border-top: 2px solid #000; border-bottom: none; }
+  .items-sold .n { text-align: right; }
   .items-sold .q { text-align: center; width: 18%; }
-  .items-sold .t { text-align: end; width: 32%; }
+  .items-sold .t { text-align: left; width: 30%; }
 </style>
 </head>
 <body>
   <div class="receipt">
-    ${store.logoDataUrl ? `<img class="logo" src="${store.logoDataUrl}" />` : ''}
-    <h1>${escapeHtml(store.name)}</h1>
-    <div class="quote-title">ملخص إقفال الوردية</div>
-    <hr />
-    <div class="info-line"><span>بداية الوردية</span><span>${escapeHtml(report.openedAt)}</span></div>
-    <div class="info-line"><span>نهاية الوردية</span><span>${escapeHtml(report.closedAt ?? '—')}</span></div>
-    <div class="info-line"><span>فتح الوردية</span><span>${escapeHtml(report.cashierName)}</span></div>
-    <div class="info-line"><span>أغلق الوردية</span><span>${escapeHtml(report.closedByName ?? '—')}</span></div>
-    <hr />
-    <div class="info-line"><span>عدد الفواتير</span><span>${report.invoiceCount}</span></div>
-    <div class="info-line"><span>إجمالي الأصناف المباعة</span><span>${report.totalItemsSold}</span></div>
-    <hr />
-    <div class="totals-row"><span>الرصيد الافتتاحي</span><span>${currency.format(report.openingBalance)}</span></div>
-    ${shiftSummaryRowsHtml(report)}
-    <div class="grand-total"><span>إجمالي المبيعات</span><span>${currency.format(report.totalSales)}</span></div>
-    ${report.totalTips > 0 ? `<div class="totals-row"><span>🎁 إكراميات (تيبس)</span><span>${currency.format(report.totalTips)}</span></div>` : ''}
-    ${report.eventPaymentCount > 0 ? `<div class="totals-row"><span>🎂 تحصيلات الحجوزات (${report.eventPaymentCount})</span><span>${currency.format(report.totalEventPayments)}</span></div>` : ''}
-    <div class="totals-row"><span>إجمالي المصروفات</span><span>-${currency.format(report.totalExpenses)}</span></div>
-    ${report.fixedAssetExpenses > 0 ? `<div class="totals-row"><span>منها شراء أصول ثابتة</span><span>-${currency.format(report.fixedAssetExpenses)}</span></div>` : ''}
-    <div class="totals-row"><span>إجمالي المشتريات (${report.purchaseInvoiceCount})</span><span>-${currency.format(report.totalPurchases)}</span></div>
-    <div class="totals-row"><span>إجمالي المرتجعات (${report.returnCount})</span><span>-${currency.format(report.totalReturns)}</span></div>
-    <hr />
-    <div class="totals-row"><span>الرصيد المتوقع بالدرج</span><span>${report.expectedCash != null ? currency.format(report.expectedCash) : '—'}</span></div>
-    <div class="totals-row"><span>الرصيد الفعلي المُعدود</span><span>${report.actualCash != null ? currency.format(report.actualCash) : '—'}</span></div>
-    <div class="grand-total ${report.cashDifference != null && report.cashDifference !== 0 ? (report.cashDifference > 0 ? 'diff-ok' : 'diff-bad') : ''}">
-      <span>الفرق</span><span>${report.cashDifference != null ? currency.format(report.cashDifference) : '—'}</span>
+    <div class="head"><span class="title">اقفال وردية كاشير</span><span class="store">${escapeHtml(store.name)}</span></div>
+    <div class="meta">الكاشير : ${escapeHtml(report.cashierName)}</div>
+    ${report.closedByName && report.closedByName !== report.cashierName ? `<div class="meta">أغلقها : ${escapeHtml(report.closedByName)}</div>` : ''}
+    <div class="meta2"><span>حالة الوردية ${report.closedAt ? 'مغلقة' : 'مفتوحة'}</span><span dir="ltr">${report.sessionId}</span><span>الرقم</span></div>
+    <div class="meta2"><span class="dt" dir="ltr">${shiftDateTime(report.openedAt)}</span><span class="dt" dir="ltr">${shiftDateTime(report.closedAt)}</span></div>
+    <div class="line"></div>
+    ${row('الاجمالى', report.expectedCash != null ? shiftNum.format(report.expectedCash) : '—')}
+    ${row('نقدى', shiftNum.format(cashSales))}
+    ${row('مصروفات', '-' + shiftNum.format(report.totalExpenses))}
+    ${row('&nbsp;', shiftNum.format(net))}
+    ${row('الفعلى', report.actualCash != null ? shiftNum.format(report.actualCash) : '—')}
+    ${row('الفرق', report.cashDifference != null ? shiftNum.format(report.cashDifference) : '—')}
+    ${row('فيزا', shiftNum.format(cardSales))}
+    ${otherMethods.map((m) => row(escapeHtml(PAYMENT_METHOD_LABELS[m.method] ?? m.method), shiftNum.format(m.total))).join('')}
+    ${report.totalPurchases > 0 ? row(`مشتريات (${report.purchaseInvoiceCount})`, shiftNum.format(report.totalPurchases)) : ''}
+    ${report.totalReturns > 0 ? row(`مرتجعات (${report.returnCount})`, shiftNum.format(report.totalReturns)) : ''}
+    ${report.totalTips > 0 ? row('إكراميات', shiftNum.format(report.totalTips)) : ''}
+    ${row('عدد الفواتير', String(report.invoiceCount))}
+    <div class="sign">استلمت انا: ........................................</div>
+    <div class="sign">من الكاشير: ........................................</div>
+    <div class="foot">
+      <div>${escapeHtml(store.name)}</div>
+      ${phones.map((p) => `<div dir="ltr">${escapeHtml(p)}</div>`).join('')}
     </div>
-    ${detailed ? `<hr /><div class="quote-title">مبيعات الوردية تفصيلي (إجمالي الأصناف)</div>${shiftItemsTableHtml(report)}` : ''}
+    ${detailed ? `<div class="line"></div><div class="meta" style="text-align:center">مبيعات الوردية تفصيلي</div>${shiftItemsTableLatinHtml(report)}` : ''}
   </div>
 </body>
 </html>`
@@ -1356,7 +1397,7 @@ const BASE_STYLE = `
 
 /* ---------------------------- إيصال حراري (80mm / 58mm) ---------------------------- */
 
-function buildThermalReceiptHtml(
+export function buildThermalReceiptHtml(
   invoice: InvoiceView,
   printSettings: PrintSettings,
   store: StoreSettings,
@@ -1389,6 +1430,7 @@ function buildThermalReceiptHtml(
 <style>
   ${BASE_STYLE}
   @page { size: ${widthMm}mm auto; margin: 0; }
+  * { color: #000 !important; font-weight: 700 !important; }
   body { font-family: Tahoma, Arial, sans-serif; margin: 0; padding: 0; color: #000; font-size: 12px; }
   .receipt { width: ${contentWidthMm}mm; margin-left: ${offsetMm}mm; margin-right: auto; text-align: center; }
   .logo { max-width: 55mm; max-height: 20mm; margin-bottom: 4px; }
@@ -1664,7 +1706,7 @@ const docNum = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximu
 const docQty = new Intl.NumberFormat('en-US', { maximumFractionDigits: 3 })
 const docPlain = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
 
-function invoiceToDocReceipt(invoice: InvoiceView, tax: TaxSettings, qr: string | null): DocReceiptData {
+export function invoiceToDocReceipt(invoice: InvoiceView, tax: TaxSettings, qr: string | null): DocReceiptData {
   const gross = invoice.lines.reduce((s, l) => s + l.qty * l.unitPrice, 0)
   const lineDiscounts = invoice.lines.reduce((s, l) => s + (l.discount || 0), 0)
   const discountTotal = lineDiscounts + invoice.discountTotal
@@ -1705,7 +1747,7 @@ function invoiceToDocReceipt(invoice: InvoiceView, tax: TaxSettings, qr: string 
   }
 }
 
-function buildDocumentReceiptHtml(d: DocReceiptData, printSettings: PrintSettings, store: StoreSettings): string {
+export function buildDocumentReceiptHtml(d: DocReceiptData, printSettings: PrintSettings, store: StoreSettings): string {
   const { widthMm, contentWidthMm, offsetMm } = thermalCalibration(printSettings)
   const narrow = widthMm < 70
   const linesHtml = d.lines
@@ -1737,6 +1779,7 @@ function buildDocumentReceiptHtml(d: DocReceiptData, printSettings: PrintSetting
 <style>
   * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   @page { size: ${widthMm}mm auto; margin: 0; }
+  * { color: #000 !important; font-weight: 700 !important; }
   body { font-family: Tahoma, Arial, sans-serif; margin: 0; padding: 0; color: #000; font-size: ${narrow ? 10.5 : 12}px; }
   .receipt { width: ${contentWidthMm}mm; margin-left: ${offsetMm}mm; margin-right: auto; padding-left: ${narrow ? 4 : 6}mm; padding-right: 1.5mm; }
   .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 4px; }
