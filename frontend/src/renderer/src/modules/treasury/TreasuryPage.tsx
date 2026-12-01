@@ -183,11 +183,12 @@ function TreasuryForm({ treasury, onClose, onSaved }: { treasury: Treasury | nul
   const [opening, setOpening] = useState(String(treasury?.openingBalance ?? 0))
   const [methods, setMethods] = useState<string[]>(treasury?.methods ?? [])
   const [active, setActive] = useState(treasury?.active ?? true)
+  const [vendorOnly, setVendorOnly] = useState(treasury?.vendorOnly ?? false)
   const [error, setError] = useState<string | null>(null)
 
   async function save(): Promise<void> {
     setError(null)
-    const input = { name, kind, openingBalance: Number(opening) || 0, methods, active }
+    const input = { name, kind, openingBalance: Number(opening) || 0, methods, active, vendorOnly }
     try {
       if (treasury) await window.api.treasury.update(treasury.id, input)
       else await window.api.treasury.create(input)
@@ -236,6 +237,9 @@ function TreasuryForm({ treasury, onClose, onSaved }: { treasury: Treasury | nul
         </div>
         <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13 }}>
           <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> نشطة
+        </label>
+        <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13, marginTop: 6 }}>
+          <input type="checkbox" checked={vendorOnly} onChange={(e) => setVendorOnly(e.target.checked)} /> خزينة سداد موردين فقط (خصومات) — بره الورديات والمبيعات والمصروفات
         </label>
         {error && <div className="rst-error" style={{ marginTop: 8 }}>⚠️ {error}</div>}
         <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>

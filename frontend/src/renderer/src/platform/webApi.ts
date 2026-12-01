@@ -909,9 +909,10 @@ const api = {
       method: PaymentMethod,
       note: string,
       userId: number,
-      invoiceId?: number | null
+      invoiceId?: number | null,
+      treasuryId?: number | null
     ): Promise<VendorView> =>
-      invoke('vendors:recordPayment', vendorId, amount, method, note, userId, invoiceId),
+      invoke('vendors:recordPayment', vendorId, amount, method, note, userId, invoiceId ?? null, treasuryId ?? null),
     listUnpaidInvoices: (vendorId: number): Promise<PurchaseInvoiceListItem[]> =>
       invoke('vendors:listUnpaidInvoices', vendorId)
   },

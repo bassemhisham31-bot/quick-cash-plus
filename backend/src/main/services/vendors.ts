@@ -1,3 +1,5 @@
+import { assertBranchAccess } from './branchScope'
+import { loadTreasuryRows } from './treasuries'
 import { getDb } from '../db'
 import { localDay } from './timezone'
 import { isActorMeta } from '../../shared/activityActor'
@@ -338,9 +340,18 @@ export async function recordVendorPayment(
   method: PaymentMethod,
   note: string,
   userId: number,
-  invoiceId?: number | null
+  invoiceId?: number | null,
+  treasuryId?: number | null
 ): Promise<VendorView> {
   const db = getDb()
+  if (!(amount > 0)) throw new Error('المبلغ لازم يكون أكبر من صفر')
+  let treasury: Awaited<ReturnType<typeof loadTreasuryRows>>[number] | undefined
+  if (treasuryId) {
+    treasury = (await loadTreasuryRows()).find((t) => t.id === treasuryId && t.active)
+    if (!treasury) throw new Error('الخزينة غير موجودة أو مقفولة')
+    assertBranchAccess(treasury.branchId, 'الخزينة')
+    method = (treasury.methods[0] ?? (treasury.kind === 'cash' ? 'cash' : treasury.kind === 'bank' ? 'card' : 'wallet')) as PaymentMethod
+  }
 
   if (invoiceId) {
     const invoiceRs = await db.execute({
@@ -350,11 +361,19 @@ export async function recordVendorPayment(
     if (!invoiceRs.rows[0]) throw new Error('فاتورة المشتريات المحددة لا تخص هذا المورد')
   }
 
-  await db.execute({
-    sql: `INSERT INTO payments (party_type, party_id, amount, method, note, user_id, invoice_id)
-          VALUES ('vendor', ?, ?, ?, ?, ?, ?)`,
-    args: [vendorId, amount, method, note || null, userId, invoiceId || null]
-  })
+  await db.execute(
+    treasury
+      ? {
+          sql: `INSERT INTO payments (party_type, party_id, amount, method, note, user_id, invoice_id, treasury_id, branch_id)
+                VALUES ('vendor', ?, ?, ?, ?, ?, ?, ?, ?)`,
+          args: [vendorId, amount, method, note || null, userId, invoiceId || null, treasury.id, treasury.branchId]
+        }
+      : {
+          sql: `INSERT INTO payments (party_type, party_id, amount, method, note, user_id, invoice_id)
+                VALUES ('vendor', ?, ?, ?, ?, ?, ?)`,
+          args: [vendorId, amount, method, note || null, userId, invoiceId || null]
+        }
+  )
   if (invoiceId) {
     await db.execute({ sql: 'UPDATE purchase_invoices SET paid = paid + ? WHERE id = ?', args: [amount, invoiceId] })
   }

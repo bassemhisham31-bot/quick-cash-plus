@@ -6,13 +6,17 @@ import { StatementLinkModal } from '../../components/StatementLinkModal'
 import { VendorEntryModal } from '../../components/VendorEntryModal'
 import { alertDialog, confirmDialog } from '../../components/ConfirmDialogHost'
 import { formatCurrency as currency } from '../../lib/currency'
-import type { PaymentMethod, PurchaseInvoiceListItem, StatementEntry, StatementView, VendorView } from '../../../../shared/types'
+import type { PaymentMethod, PurchaseInvoiceListItem, StatementEntry, StatementView, Treasury, VendorView } from '../../../../shared/types'
 
 const emptyForm = { name: '', phone: '', address: '', notes: '', openingBalance: '0', vendorType: '', creditLimit: '0' }
 
 export function VendorsPage(): JSX.Element {
   const { t } = useTranslation()
   const user = useAppStore((s) => s.user)
+  const [treasuries, setTreasuries] = useState<Treasury[]>([])
+  useEffect(() => {
+    window.api.treasury.list().then(setTreasuries).catch(() => {})
+  }, [])
   const [vendors, setVendors] = useState<VendorView[]>([])
   const [search, setSearch] = useState('')
   const [showForm, setShowForm] = useState(false)
@@ -128,10 +132,11 @@ export function VendorsPage(): JSX.Element {
     amount: number,
     method: PaymentMethod,
     note: string,
-    invoiceId?: number | null
+    invoiceId?: number | null,
+    treasuryId?: number | null
   ): Promise<void> {
     if (!statementFor || !user) return
-    const updated = await window.api.vendors.recordPayment(statementFor.id, amount, method, note, user.id, invoiceId)
+    const updated = await window.api.vendors.recordPayment(statementFor.id, amount, method, note, user.id, invoiceId, treasuryId ?? null)
     setStatementFor(updated)
     setStatement(await window.api.vendors.getStatement(updated.id))
     setUnpaidInvoices(await window.api.vendors.listUnpaidInvoices(updated.id))
@@ -294,6 +299,7 @@ export function VendorsPage(): JSX.Element {
             setUnpaidInvoices([])
           }}
           onRecordPayment={handleRecordPayment}
+          treasuries={treasuries.some((x) => x.vendorOnly && x.active) ? treasuries : undefined}
           onOpenLink={() => setStatementLinkFor(statementFor)}
           onAddEntry={() => setEntryFor(statementFor)}
           onDeleteEntry={user?.role === 'admin' ? handleDeleteEntry : undefined}

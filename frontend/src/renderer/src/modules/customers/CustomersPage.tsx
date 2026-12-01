@@ -517,7 +517,7 @@ export function CustomersPage(): JSX.Element {
             setStatement(null)
           }}
           onRecordPayment={handleRecordPayment}
-          treasuries={treasuries && treasuries.some((x) => x.active) ? treasuries : undefined}
+          treasuries={treasuries && treasuries.some((x) => x.active && !x.vendorOnly) ? treasuries.filter((x) => !x.vendorOnly) : undefined}
           filter={statementFilter}
           onFilterChange={changeStatementFilter}
           onPrint={printStatement}

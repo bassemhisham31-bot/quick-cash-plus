@@ -493,8 +493,9 @@ export function buildHandlerMap(): Record<string, ChannelHandler> {
       method: PaymentMethod,
       note: string,
       userId: number,
-      invoiceId?: number | null
-    ) => recordVendorPayment(vendorId, amount, method, note, userId, invoiceId),
+      invoiceId?: number | null,
+      treasuryId?: number | null
+    ) => recordVendorPayment(vendorId, amount, method, note, userId, invoiceId, typeof treasuryId === 'number' ? treasuryId : null),
     'vendors:listUnpaidInvoices': (vendorId: number) => listUnpaidPurchaseInvoices(vendorId),
 
     'stock:transfer': (input: TransferInput, userId: number) => transferStock(input, userId),

@@ -1430,7 +1430,8 @@ export function buildThermalReceiptHtml(
 <style>
   ${BASE_STYLE}
   @page { size: ${widthMm}mm auto; margin: 0; }
-  * { color: #000 !important; font-weight: 700 !important; }
+  * { color: #000 !important; }
+  body { line-height: 1.7; }
   body { font-family: Tahoma, Arial, sans-serif; margin: 0; padding: 0; color: #000; font-size: 12px; }
   .receipt { width: ${contentWidthMm}mm; margin-left: ${offsetMm}mm; margin-right: auto; text-align: center; }
   .logo { max-width: 55mm; max-height: 20mm; margin-bottom: 4px; }
@@ -1779,14 +1780,15 @@ export function buildDocumentReceiptHtml(d: DocReceiptData, printSettings: Print
 <style>
   * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   @page { size: ${widthMm}mm auto; margin: 0; }
-  * { color: #000 !important; font-weight: 700 !important; }
+  * { color: #000 !important; }
+  body { line-height: 1.7; }
   body { font-family: Tahoma, Arial, sans-serif; margin: 0; padding: 0; color: #000; font-size: ${narrow ? 10.5 : 12}px; }
   .receipt { width: ${contentWidthMm}mm; margin-left: ${offsetMm}mm; margin-right: auto; padding-left: ${narrow ? 4 : 6}mm; padding-right: 1.5mm; }
   .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 4px; }
   .fields { flex: 1; min-width: 0; }
-  .f-row { display: flex; gap: 4px; margin: 1.5px 0; }
+  .f-row { display: flex; gap: 4px; margin: 4px 0; }
   .f-label { white-space: nowrap; }
-  .f-val { font-weight: bold; word-break: break-word; }
+  .f-val { font-weight: normal; word-break: break-word; }
   .brand { text-align: center; max-width: 38%; }
   .brand img { max-width: 100%; max-height: 16mm; }
   .brand .b-name { font-weight: bold; font-size: ${narrow ? 11 : 13}px; }
@@ -1797,19 +1799,19 @@ export function buildDocumentReceiptHtml(d: DocReceiptData, printSettings: Print
   .c-price { width: 22%; text-align: center; }
   .c-val { width: 28%; text-align: center; }
   .c-disc { width: 22%; text-align: end; }
-  .th { font-size: ${narrow ? 9.5 : 11}px; font-weight: bold; }
-  .item { margin: 3px 0; }
-  .item-name { font-weight: bold; }
+  .th { font-size: ${narrow ? 9.5 : 11}px; font-weight: normal; }
+  .item { margin: 9px 0; }
+  .item-name { font-weight: normal; }
   .item-extra { font-size: 10px; }
   .shade { background: #c8c8c8; padding: 0 6px; display: inline-block; }
   .c-qty .shade { font-size: ${narrow ? 14 : 17}px; min-width: 60%; text-align: center; }
-  .t-row { display: flex; justify-content: space-between; align-items: center; margin: 2px 0; font-size: ${narrow ? 11.5 : 13.5}px; }
-  .t-label { font-weight: bold; }
+  .t-row { display: flex; justify-content: space-between; align-items: center; margin: 5px 0; font-size: ${narrow ? 11.5 : 13.5}px; }
+  .t-label { font-weight: normal; }
   .t-val { direction: ltr; }
   .t-val.big { font-size: ${narrow ? 15 : 18}px; font-weight: bold; }
   .totals-row, .info-line { display: flex; justify-content: space-between; font-size: 11px; margin: 1.5px 0; }
   .foot { text-align: center; margin-top: 8px; font-size: ${narrow ? 11 : 12.5}px; }
-  .foot .f-name { font-weight: bold; }
+  .foot .f-name { font-weight: normal; }
   .foot .f-last { font-size: ${narrow ? 14 : 17}px; font-weight: bold; }
   .qr { text-align: center; margin-top: 6px; }
 </style>

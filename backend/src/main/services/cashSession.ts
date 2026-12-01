@@ -1,6 +1,6 @@
 import { getDb } from '../db'
 import { assertBranchAccess, branchesEnabled, branchFilter, currentBranchId, requireBranchId } from './branchScope'
-import { computeExpectedCash, computeExpectedCashDetails, loadTreasuryRows, recordCashDifference, resolveTreasury } from './treasuries'
+import { assertNotVendorOnly, computeExpectedCash, computeExpectedCashDetails, loadTreasuryRows, recordCashDifference, resolveTreasury } from './treasuries'
 import { getSessionEventTotals } from './events'
 import { SALE_PAY_LINES_SQL } from './salePayments'
 import type { CashSessionSummary, ExpenseMethod, PaymentMethod, ShiftListRow, ShiftSummaryReport } from '../../shared/types'
@@ -97,7 +97,7 @@ export async function listCloseTreasuries(): Promise<CloseTreasuryOption[]> {
   const session = await getOpenSession()
   if (!session) return []
   const rows = await loadTreasuryRows(false)
-  const scoped = branchesEnabled() ? rows.filter((t) => t.branchId === session.branchId) : rows
+  const scoped = (branchesEnabled() ? rows.filter((t) => t.branchId === session.branchId) : rows).filter((t) => !t.vendorOnly)
   const defaultId = resolveTreasury(rows, 'cash', null, session.branchId)
   return scoped.map((t) => ({ id: t.id, name: t.name, kind: t.kind, isDefaultChoice: t.id === defaultId }))
 }
@@ -109,6 +109,7 @@ async function validateCloseTreasury(treasuryId: number | null | undefined, bran
   const t = rows.find((x) => x.id === treasuryId)
   if (!t) throw new Error('الخزينة المختارة غير موجودة أو غير نشطة')
   if (branchesEnabled() && t.branchId !== branchId) throw new Error('الخزينة دي تابعة لفرع تاني')
+  assertNotVendorOnly(t)
   return t.id
 }
 

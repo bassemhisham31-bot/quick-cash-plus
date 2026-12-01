@@ -2,7 +2,7 @@ import { getDb } from '../db'
 import { utcToLocal } from './timezone'
 import { assertBranchAccess } from './branchScope'
 import { isActorMeta } from '../../shared/activityActor'
-import { loadTreasuryRows } from './treasuries'
+import { assertNotVendorOnly, loadTreasuryRows } from './treasuries'
 import type { CustomerInput, CustomerView, PaymentMethod, StatementEntry, StatementFilter, StatementView } from '../../shared/types'
 
 const CUSTOMER_SELECT = `
@@ -354,6 +354,7 @@ export async function recordCustomerPayment(
     const treasury = (await loadTreasuryRows()).find((t) => t.id === treasuryId && t.active)
     if (!treasury) throw new Error('الخزينة غير موجودة أو مقفولة')
     assertBranchAccess(treasury.branchId, 'الخزينة')
+    assertNotVendorOnly(treasury)
     const treasuryMethod = treasury.methods[0] ?? (treasury.kind === 'cash' ? 'cash' : treasury.kind === 'bank' ? 'card' : 'wallet')
     await db.execute({
       sql: `INSERT INTO payments (party_type, party_id, amount, method, note, user_id, treasury_id, branch_id)

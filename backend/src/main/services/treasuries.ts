@@ -24,6 +24,7 @@ interface TreasuryRow {
   methods: string[]
   isDefault: boolean
   active: boolean
+  vendorOnly: boolean
   branchId: number
   branchName: string
 }
@@ -31,7 +32,7 @@ interface TreasuryRow {
 /** بيحمّل كل الخزائن (كل الفروع) — لأن كل حركة بتحتاج تلاقي خزينة فرعها؛ التصفية بالنطاق بتتم في الدوال اللي بتعرض للمستخدم */
 export async function loadTreasuryRows(includeInactive = true): Promise<TreasuryRow[]> {
   const rs = await getDb().execute(
-    `SELECT t.id, t.name, t.kind, t.opening_balance, t.methods, t.is_default, t.active, t.branch_id,
+    `SELECT t.id, t.name, t.kind, t.opening_balance, t.methods, t.is_default, t.active, t.vendor_only, t.branch_id,
             COALESCE(b.name, 'الفرع الرئيسي') AS branchName
      FROM treasuries t LEFT JOIN branches b ON b.id = t.branch_id
      WHERE t.deleted_at IS NULL ${includeInactive ? '' : 'AND t.active = 1'} ORDER BY t.is_default DESC, t.id`
@@ -48,8 +49,14 @@ export async function loadTreasuryRows(includeInactive = true): Promise<Treasury
       .map((m) => m.trim())
       .filter(Boolean),
     isDefault: !!r.is_default,
-    active: !!r.active
+    active: !!r.active,
+    vendorOnly: !!r.vendor_only
   }))
+}
+
+/** الخزينة دي لسداد الموردين بس — أي استخدام تاني ليها مرفوض */
+export function assertNotVendorOnly(t: { vendorOnly: boolean; name: string } | undefined | null): void {
+  if (t?.vendorOnly) throw new Error(`خزينة «${t.name}» مخصصة لسداد الموردين فقط`)
 }
 
 /**
@@ -64,7 +71,7 @@ export function resolveTreasury(
 ): number | null {
   if (explicitId && treasuries.some((t) => t.id === explicitId)) return explicitId
   const pool = branchesEnabled() && branchId != null ? treasuries.filter((t) => t.branchId === branchId) : treasuries
-  const active = pool.filter((t) => t.active)
+  const active = pool.filter((t) => t.active && !t.vendorOnly)
   const byMethod = method ? active.find((t) => t.methods.includes(method)) : undefined
   return (byMethod ?? active.find((t) => t.isDefault) ?? active[0])?.id ?? null
 }
@@ -319,16 +326,16 @@ export async function listTreasuries(): Promise<Treasury[]> {
 export async function createTreasury(input: TreasuryInput): Promise<void> {
   if (!input.name.trim()) throw new Error('اسم الخزينة مطلوب')
   await getDb().execute({
-    sql: 'INSERT INTO treasuries (name, kind, opening_balance, methods, active, branch_id) VALUES (?, ?, ?, ?, ?, ?)',
-    args: [input.name.trim(), input.kind, Number(input.openingBalance) || 0, input.methods.join(','), input.active ? 1 : 0, requireBranchId()]
+    sql: 'INSERT INTO treasuries (name, kind, opening_balance, methods, active, branch_id, vendor_only) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    args: [input.name.trim(), input.kind, Number(input.openingBalance) || 0, input.methods.join(','), input.active ? 1 : 0, requireBranchId(), input.vendorOnly ? 1 : 0]
   })
 }
 
 export async function updateTreasury(id: number, input: TreasuryInput): Promise<void> {
   if (!input.name.trim()) throw new Error('اسم الخزينة مطلوب')
   await getDb().execute({
-    sql: 'UPDATE treasuries SET name = ?, kind = ?, opening_balance = ?, methods = ?, active = ? WHERE id = ?',
-    args: [input.name.trim(), input.kind, Number(input.openingBalance) || 0, input.methods.join(','), input.active ? 1 : 0, id]
+    sql: 'UPDATE treasuries SET name = ?, kind = ?, opening_balance = ?, methods = ?, active = ?, vendor_only = ? WHERE id = ?',
+    args: [input.name.trim(), input.kind, Number(input.openingBalance) || 0, input.methods.join(','), input.active ? 1 : 0, input.vendorOnly ? 1 : 0, id]
   })
 }
 
@@ -361,6 +368,7 @@ export async function createVoucher(input: VoucherInput, userId: number): Promis
   const treasury = treasuries.find((t) => t.id === input.treasuryId)
   if (!treasury) throw new Error('الخزينة غير موجودة')
   assertBranchAccess(treasury.branchId, 'الخزينة')
+  if (!(input.type === 'payment' && input.partyType === 'vendor')) assertNotVendorOnly(treasury)
   const method = treasury.methods[0] ?? (treasury.kind === 'cash' ? 'cash' : treasury.kind === 'bank' ? 'card' : 'wallet')
   const note = input.note?.trim() || null
 
@@ -533,6 +541,7 @@ export async function createTransfer(input: TreasuryTransferInput, userId: numbe
       if (rows.find((t) => t.id === id)?.branchId !== requester.homeBranchId) throw new Error('الخزينة دي تابعة لفرع تاني')
     }
   }
+  assertNotVendorOnly((await loadTreasuryRows()).find((t) => t.id === input.fromTreasuryId))
   await getDb().execute({
     sql: 'INSERT INTO treasury_transfers (from_treasury_id, to_treasury_id, amount, note, user_id) VALUES (?, ?, ?, ?, ?)',
     args: [input.fromTreasuryId, input.toTreasuryId, amount, input.note?.trim() || null, userId]

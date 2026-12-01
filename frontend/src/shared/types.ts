@@ -1889,6 +1889,8 @@ export interface Treasury {
   methods: string[]
   isDefault: boolean
   active: boolean
+  /** خزينة سداد موردين فقط (مثل خزينة الخصومات): بره الورديات والمبيعات والمصروفات */
+  vendorOnly?: boolean
   balance: number
   branchId: number
   branchName: string
@@ -1900,6 +1902,7 @@ export interface TreasuryInput {
   openingBalance: number
   methods: string[]
   active: boolean
+  vendorOnly?: boolean
 }
 
 export type VoucherType = 'receipt' | 'payment'
