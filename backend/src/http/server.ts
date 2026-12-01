@@ -7,7 +7,8 @@ import { CATALOG_SYNC_CHANNELS, MANUALLY_LOGGED_CHANNELS } from '../shared/mutat
 import { ACTOR_META_KEY, type ActorMeta } from '../shared/activityActor'
 import { login } from '../main/services/auth'
 import { logUserActivity } from '../main/services/users'
-import { statfsSync, unlink } from 'fs'
+import { existsSync, statfsSync, unlink } from 'fs'
+import { join } from 'path'
 import { getDb, getDbPath } from '../main/db'
 import { getWebLicenseStatus, setLicenseFromOwner, webLicenseBlockReason } from '../main/services/licenseWeb'
 import { editionBlockReason, getEdition } from '../main/services/edition'
@@ -346,6 +347,13 @@ export function createApp(): express.Express {
       res.status(500).json({ ok: false, error: err?.message ?? 'حدث خطأ غير متوقع' })
     }
   })
+
+  // الطقم الاحتياطي (نسخة محلية على جهاز العميل): بيقدّم الواجهة المبنية من نفس الباك إند — على السيرفر Caddy هو اللي بيقدّمها فالمتغير ده مش بيتحط
+  const staticDir = process.env.QCP_STATIC_DIR
+  if (staticDir && existsSync(staticDir)) {
+    app.use(express.static(staticDir))
+    app.get(/^\/(?!api\/|ws).*/, (_req, res) => res.sendFile(join(staticDir, 'index.html')))
+  }
 
   return app
 }
