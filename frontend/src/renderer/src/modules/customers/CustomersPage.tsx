@@ -15,6 +15,11 @@ const PAGE_SIZE = 60
 export function CustomersPage(): JSX.Element {
   const { t } = useTranslation()
   const user = useAppStore((s) => s.user)
+  // «حذف العملاء لكل المستخدمين» من إعدادات شاشة البيع (السيرفر بيتأكد برضه)
+  const [deleteAllUsers, setDeleteAllUsers] = useState(false)
+  useEffect(() => {
+    window.api.settings.getPosUi().then((s) => setDeleteAllUsers(s.customerDeleteAllUsers !== false))
+  }, [])
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
@@ -280,18 +285,20 @@ export function CustomersPage(): JSX.Element {
                 >
                   ✏️ تعديل
                 </button>
-                <button
-                  type="button"
-                  className="qcp-btn qcp-btn-secondary"
-                  style={{ padding: '2px 10px', fontSize: 12, color: 'var(--qcp-danger, #c0392b)' }}
-                  title="حذف العميل"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    void handleDeleteCustomer(c)
-                  }}
-                >
-                  🗑️ حذف
-                </button>
+                {(user?.role === 'admin' || deleteAllUsers) && (
+                  <button
+                    type="button"
+                    className="qcp-btn qcp-btn-secondary"
+                    style={{ padding: '2px 10px', fontSize: 12, color: 'var(--qcp-danger, #c0392b)' }}
+                    title="حذف العميل"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      void handleDeleteCustomer(c)
+                    }}
+                  >
+                    🗑️ حذف
+                  </button>
+                )}
                 <span className={`qcp-pill ${c.balance > 0 ? 'critical' : 'success'}`}>
                   {c.balance > 0 ? t('parties.debtor') : t('parties.settled')}
                 </span>

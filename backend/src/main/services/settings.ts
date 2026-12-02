@@ -1,3 +1,4 @@
+import { isActorMeta } from '../../shared/activityActor'
 import { getDb } from '../db'
 import { printCapture } from './printContext'
 import { categoryPrinterList } from './devicePrint'
@@ -444,8 +445,14 @@ function mapPosUiRow(r: any): PosUiSettings {
     receiptStyle: r.receipt_style === 'document' ? 'document' : 'classic',
     creditOnlyPayment: r.credit_only_payment == null ? true : !!r.credit_only_payment,
     blankLineOnAdd: r.blank_line_on_add == null ? true : !!r.blank_line_on_add,
-    unpostedCopies: clampCopies(r.unposted_copies)
+    unpostedCopies: clampCopies(r.unposted_copies),
+    receiptInk: cleanInk(r.receipt_ink),
+    customerDeleteAllUsers: r.customer_delete_all_users == null ? true : !!r.customer_delete_all_users
   }
+}
+
+function cleanInk(v: unknown): 'normal' | 'heavy' | 'extra' {
+  return v === 'normal' || v === 'extra' ? v : 'heavy'
 }
 
 function clampCopies(v: unknown): number {
@@ -459,13 +466,18 @@ export async function getPosUiSettings(): Promise<PosUiSettings> {
   return mapPosUiRow(rs.rows[0])
 }
 
-export async function updatePosUiSettings(input: PosUiSettings): Promise<PosUiSettings> {
+export async function updatePosUiSettings(input: PosUiSettings, actor?: unknown): Promise<PosUiSettings> {
   const db = getDb()
+  const current = await getPosUiSettings()
+  // صلاحية حذف العملاء بيغيّرها الأدمن بس (الدور من قاعدة البيانات) — من غيره قيمتها بتفضل زي ما هي
+  const userId = isActorMeta(actor) ? actor.userId : null
+  const isAdmin = userId ? ((await db.execute({ sql: 'SELECT role FROM users WHERE id = ?', args: [userId] })).rows[0] as any)?.role === 'admin' : false
+  const customerDeleteAllUsers = isAdmin ? (input.customerDeleteAllUsers ?? current.customerDeleteAllUsers) : current.customerDeleteAllUsers
   await db.execute({
     sql: `UPDATE pos_ui_settings
           SET sound_enabled = ?, sound_volume = ?, allow_temp_item = ?, price_edit_enabled = ?, max_discount_percent = ?,
               hold_invoices_enabled = ?, auto_hold_on_leave = ?, allow_negative_stock = ?, multi_warehouse_enabled = ?, category_sidebar_enabled = ?, currency_code = ?, currency_symbol = ?, purchase_list_enabled = ?, unposted_mode = ?, receipt_style = ?, sales_rep_pos_enabled = ?, bulk_post_enabled = ?,
-              credit_only_payment = ?, blank_line_on_add = ?, unposted_copies = ?
+              credit_only_payment = ?, blank_line_on_add = ?, unposted_copies = ?, receipt_ink = ?, customer_delete_all_users = ?
           WHERE id = 1`,
     args: [
       input.soundEnabled ? 1 : 0,
@@ -487,7 +499,9 @@ export async function updatePosUiSettings(input: PosUiSettings): Promise<PosUiSe
       input.bulkPostEnabled === false ? 0 : 1,
       input.creditOnlyPayment === false ? 0 : 1,
       input.blankLineOnAdd === false ? 0 : 1,
-      clampCopies(input.unpostedCopies ?? 3)
+      clampCopies(input.unpostedCopies ?? 3),
+      cleanInk(input.receiptInk ?? current.receiptInk),
+      customerDeleteAllUsers === false ? 0 : 1
     ]
   })
   return getPosUiSettings()

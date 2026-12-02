@@ -2974,6 +2974,7 @@ const CURRENCY_PRESETS: { code: string; symbol: string; label: string }[] = [
 function PosUiSection(): JSX.Element {
   const { t } = useTranslation()
   const restaurantLicensed = !useAppStore((s) => s.disabledFeatures).includes('restaurant')
+  const isAdmin = useAppStore((s) => s.user?.role === 'admin')
   const [settings, setSettings] = useState<PosUiSettings | null>(null)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
@@ -3160,6 +3161,30 @@ function PosUiSection(): JSX.Element {
         checked={settings.receiptStyle === 'document'}
         onChange={(v) => handleSave({ ...settings, receiptStyle: v ? 'document' : 'classic' })}
       />
+      <div className="qcp-card" style={{ marginBottom: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+        <div>
+          <div style={{ fontWeight: 700, fontSize: 13.5 }}>تقل حبر الإيصال الحراري</div>
+          <div style={{ fontSize: 11.5, color: 'var(--qcp-ink-faint)', marginTop: 4 }}>
+            سُمك خط الفاتورة المطبوعة على ورق 80مم / 58مم. لو الطباعة باهتة اختار أتقل، ولو الحروف لزقت في بعضها اختار أخف.
+          </div>
+        </div>
+        <select
+          value={settings.receiptInk ?? 'heavy'}
+          onChange={(e) => handleSave({ ...settings, receiptInk: e.target.value as 'normal' | 'heavy' | 'extra' })}
+        >
+          <option value="normal">عادي</option>
+          <option value="heavy">تقيل</option>
+          <option value="extra">تقيل جدًا</option>
+        </select>
+      </div>
+      {isAdmin && (
+        <ToggleRow
+          title="حذف العملاء لكل المستخدمين"
+          hint="أي مستخدم يقدر يحذف عميل رصيده صفر. لو مقفول يبقى الحذف للأدمن بس. العميل اللي عليه أو له رصيد ما بيتحذفش في الحالتين."
+          checked={settings.customerDeleteAllUsers !== false}
+          onChange={(v) => handleSave({ ...settings, customerDeleteAllUsers: v })}
+        />
+      )}
       <ToggleRow
         title="تنبيه الفاتورة المنسية"
         hint="لو خرجت من شاشة البيع وفيها فاتورة ما اتحفظتش، بتتعلّق تلقائيًا ويظهر زرار تنبيه «معلّقة» في الشريط العلوي."

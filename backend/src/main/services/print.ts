@@ -115,8 +115,8 @@ export async function buildInvoiceHtml(
 
   const html = isThermal
     ? posUiSettings.receiptStyle === 'document'
-      ? buildDocumentReceiptHtml(invoiceToDocReceipt(invoice, taxSettings, qr), printSettings, storeSettings)
-      : buildThermalReceiptHtml(invoice, printSettings, storeSettings, taxSettings, qr, invoiceBarcode)
+      ? buildDocumentReceiptHtml(invoiceToDocReceipt(invoice, taxSettings, qr), printSettings, storeSettings, posUiSettings.receiptInk)
+      : buildThermalReceiptHtml(invoice, printSettings, storeSettings, taxSettings, qr, invoiceBarcode, posUiSettings.receiptInk)
     : buildFormalInvoiceHtml(invoice, printSettings, storeSettings, taxSettings, qr, invoiceBarcode)
 
   return { html, printSettings }
@@ -1397,13 +1397,18 @@ const BASE_STYLE = `
 
 /* ---------------------------- إيصال حراري (80mm / 58mm) ---------------------------- */
 
+/** سُمك خط الإيصال الحراري حسب اختيار «تقل الحبر» في إعدادات شاشة البيع */
+const INK_STROKE_PX = { normal: 0.45, heavy: 0.65, extra: 0.85 } as const
+type ReceiptInk = keyof typeof INK_STROKE_PX
+
 export function buildThermalReceiptHtml(
   invoice: InvoiceView,
   printSettings: PrintSettings,
   store: StoreSettings,
   tax: TaxSettings,
   qr: string | null,
-  invoiceBarcode: string
+  invoiceBarcode: string,
+  ink: ReceiptInk = 'heavy'
 ): string {
   const { widthMm, contentWidthMm, offsetMm } = thermalCalibration(printSettings)
 
@@ -1430,7 +1435,7 @@ export function buildThermalReceiptHtml(
 <style>
   ${BASE_STYLE}
   @page { size: ${widthMm}mm auto; margin: 0; }
-  * { color: #000 !important; -webkit-text-stroke: 0.65px #000; }
+  * { color: #000 !important; -webkit-text-stroke: ${INK_STROKE_PX[ink]}px #000; }
   body { line-height: 1.7; }
   body { font-family: Tahoma, Arial, sans-serif; margin: 0; padding: 0; color: #000; font-size: 12px; }
   .receipt { width: ${contentWidthMm}mm; margin-left: ${offsetMm}mm; margin-right: auto; text-align: center; }
@@ -1748,7 +1753,7 @@ export function invoiceToDocReceipt(invoice: InvoiceView, tax: TaxSettings, qr: 
   }
 }
 
-export function buildDocumentReceiptHtml(d: DocReceiptData, printSettings: PrintSettings, store: StoreSettings): string {
+export function buildDocumentReceiptHtml(d: DocReceiptData, printSettings: PrintSettings, store: StoreSettings, ink: ReceiptInk = 'heavy'): string {
   const { widthMm, contentWidthMm, offsetMm } = thermalCalibration(printSettings)
   const narrow = widthMm < 70
   const linesHtml = d.lines
@@ -1780,7 +1785,7 @@ export function buildDocumentReceiptHtml(d: DocReceiptData, printSettings: Print
 <style>
   * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   @page { size: ${widthMm}mm auto; margin: 0; }
-  * { color: #000 !important; -webkit-text-stroke: 0.65px #000; }
+  * { color: #000 !important; -webkit-text-stroke: ${INK_STROKE_PX[ink]}px #000; }
   body { line-height: 1.7; }
   body { font-family: Tahoma, Arial, sans-serif; margin: 0; padding: 0; color: #000; font-size: ${narrow ? 10.5 : 12}px; }
   .receipt { width: ${contentWidthMm}mm; margin-left: ${offsetMm}mm; margin-right: auto; padding-left: ${narrow ? 4 : 6}mm; padding-right: 1.5mm; }
@@ -1857,10 +1862,10 @@ export function buildDocumentReceiptHtml(d: DocReceiptData, printSettings: Print
 }
 
 async function emitDocumentReceipt(d: DocReceiptData, kind: string, title: string, preview: boolean, copies = 1): Promise<PrintResult> {
-  const [printSettings, storeSettings] = await Promise.all([getPrintSettings(), getStoreSettings()])
+  const [printSettings, storeSettings, posUi] = await Promise.all([getPrintSettings(), getStoreSettings(), getPosUiSettings()])
   // المستند ده حراري بس — لو إعداد الورق A4/A5 بنطبعه بعرض 80مم
   const thermalSettings: PrintSettings = thermalWidthMm(printSettings.paperSize) ? printSettings : { ...printSettings, paperSize: '80mm' }
-  const html = buildDocumentReceiptHtml(d, thermalSettings, storeSettings)
+  const html = buildDocumentReceiptHtml(d, thermalSettings, storeSettings, posUi.receiptInk)
   if (preview) {
     await openPreviewWindow(kind, title, html)
     return { ok: true }

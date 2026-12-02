@@ -11,6 +11,7 @@ process.env.QCP_DATA_DIR = DATA_DIR
 
 import { getDb, initDatabaseAtPath } from '../src/main/db'
 import { createCustomer, deleteCustomer, listCustomers, recordCustomerPayment } from '../src/main/services/customers'
+import { getPosUiSettings, updatePosUiSettings } from '../src/main/services/settings'
 import { ACTOR_META_KEY, type ActorMeta } from '../src/shared/activityActor'
 import { buildHandlerMap, MUTATING_CHANNELS } from '../src/main/handlers'
 
@@ -48,6 +49,19 @@ async function main(): Promise<void> {
   const u = await cust('عميل يحذفه الكاشير')
   await deleteCustomer(u.id, actor(cashierId))
   assert(!(await listCustomers('')).some((x) => x.id === u.id), 'الكاشير يقدر يحذف عميل رصيده صفر')
+
+  console.log('1ب) اختيار «حذف العملاء لكل المستخدمين»')
+  const ui = await getPosUiSettings()
+  assert(ui.customerDeleteAllUsers === true && ui.receiptInk === 'heavy', 'الافتراضي: الحذف للكل والحبر تقيل')
+  const o = await cust('عميل والاختيار مقفول')
+  const byCashier = await updatePosUiSettings({ ...ui, customerDeleteAllUsers: false, receiptInk: 'extra' }, actor(cashierId))
+  assert(byCashier.customerDeleteAllUsers === true && byCashier.receiptInk === 'extra', 'الكاشير ما يغيّرش صلاحية الحذف، والحبر بيتحفظ')
+  const off = await updatePosUiSettings({ ...byCashier, customerDeleteAllUsers: false }, actor(adminId))
+  assert(off.customerDeleteAllUsers === false, 'الأدمن قفل الاختيار')
+  assert((await deleteCustomer(o.id, actor(cashierId)).catch((e) => e)) instanceof Error, 'مقفول → الكاشير مرفوض')
+  await deleteCustomer(o.id, actor(adminId))
+  assert(!(await listCustomers('')).some((x) => x.id === o.id), 'مقفول → الأدمن يحذف')
+  await updatePosUiSettings({ ...off, customerDeleteAllUsers: true }, actor(adminId))
 
   console.log('2) قواعد الحذف')
   assert((await deleteCustomer(b.id, actor(cashierId)).catch((e) => e)) instanceof Error, 'الكاشير ما يقدرش يحذف عميل عليه رصيد')

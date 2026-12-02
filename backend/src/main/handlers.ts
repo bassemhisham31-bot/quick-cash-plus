@@ -627,7 +627,7 @@ export function buildHandlerMap(): Record<string, ChannelHandler> {
     'settings:getAssistant': () => getAssistantSettings(),
     'settings:updateAssistant': (input: AssistantSettings) => updateAssistantSettings(input),
     'settings:getPosUi': () => getPosUiSettings(),
-    'settings:updatePosUi': (input: PosUiSettings) => updatePosUiSettings(input),
+    'settings:updatePosUi': (input: PosUiSettings, actor?: unknown) => updatePosUiSettings(input, actor),
     'settings:getRestaurant': () => getRestaurantSettings(),
     'settings:updateRestaurant': (input: RestaurantSettings) => updateRestaurantSettings(input),
     'settings:getCategoryPrinters': () => getCategoryPrinters(),

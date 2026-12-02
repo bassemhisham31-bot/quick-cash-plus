@@ -98,14 +98,18 @@ export async function updateCustomer(
 }
 
 /**
- * حذف عميل (لأي مستخدم مسجّل دخول): حذف «ناعم» — العميل بيختفي من القوايم والتقارير، لكن فواتيره وحركاته القديمة
+ * حذف عميل (لأي مستخدم، أو للأدمن بس لو اتقفل الاختيار من إعدادات شاشة البيع): حذف «ناعم» — العميل بيختفي من القوايم والتقارير، لكن فواتيره وحركاته القديمة
  * بتفضل محفوظة. بيترفض لو رصيده مش صفر (عشان إجمالي المديونية ما يتغيرش من غير ما حد ياخد باله) أو لو هو العميل النقدي الافتراضي.
  */
 export async function deleteCustomer(customerId: number, actor?: unknown): Promise<{ id: number; name: string }> {
   const db = getDb()
   const userId = isActorMeta(actor) ? actor.userId : null
-  const knownUser = userId ? (await db.execute({ sql: 'SELECT id FROM users WHERE id = ?', args: [userId] })).rows[0] : null
+  const knownUser = userId ? (await db.execute({ sql: 'SELECT id, role FROM users WHERE id = ?', args: [userId] })).rows[0] as any : null
   if (!knownUser) throw new Error('لازم تسجّل دخول علشان تحذف عميل')
+  if (knownUser.role !== 'admin') {
+    const setting = (await db.execute('SELECT customer_delete_all_users AS v FROM pos_ui_settings WHERE id = 1')).rows[0] as any
+    if (setting && !Number(setting.v)) throw new Error('حذف العميل للأدمن فقط')
+  }
   const row = (await db.execute({ sql: 'SELECT id, name, balance, is_walk_in FROM customers WHERE id = ? AND deleted_at IS NULL', args: [customerId] })).rows[0] as any
   if (!row) throw new Error('العميل غير موجود')
   if (row.is_walk_in) throw new Error('العميل النقدي الافتراضي لا يمكن حذفه')
