@@ -280,20 +280,18 @@ export function CustomersPage(): JSX.Element {
                 >
                   ✏️ تعديل
                 </button>
-                {user?.role === 'admin' && (
-                  <button
-                    type="button"
-                    className="qcp-btn qcp-btn-secondary"
-                    style={{ padding: '2px 10px', fontSize: 12, color: 'var(--qcp-danger, #c0392b)' }}
-                    title="حذف العميل (للأدمن)"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      void handleDeleteCustomer(c)
-                    }}
-                  >
-                    🗑️ حذف
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className="qcp-btn qcp-btn-secondary"
+                  style={{ padding: '2px 10px', fontSize: 12, color: 'var(--qcp-danger, #c0392b)' }}
+                  title="حذف العميل"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    void handleDeleteCustomer(c)
+                  }}
+                >
+                  🗑️ حذف
+                </button>
                 <span className={`qcp-pill ${c.balance > 0 ? 'critical' : 'success'}`}>
                   {c.balance > 0 ? t('parties.debtor') : t('parties.settled')}
                 </span>

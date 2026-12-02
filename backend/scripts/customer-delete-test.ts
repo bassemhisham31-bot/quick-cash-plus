@@ -1,5 +1,5 @@
 /**
- * اختبار حذف العميل (2026-11-29، ElNASR): حذف ناعم، للأدمن بس، ممنوع لو الرصيد مش صفر أو العميل النقدي،
+ * اختبار حذف العميل (2026-11-29، ElNASR): حذف ناعم، لأي مستخدم، ممنوع لو الرصيد مش صفر أو العميل النقدي،
  * بيختفي من القوايم والتقارير والرصيد الإجمالي، والفواتير القديمة بتفضل محفوظة.
  *   npx tsx scripts/customer-delete-test.ts
  */
@@ -41,11 +41,16 @@ async function main(): Promise<void> {
   await db.execute({ sql: "INSERT INTO customer_statement_links (customer_id, token, created_at) VALUES (?, 'tok-test', datetime('now'))", args: [c.id] })
 
   console.log('1) صلاحيات')
-  const denied = [await deleteCustomer(a.id).catch((e) => e), await deleteCustomer(a.id, actor(cashierId)).catch((e) => e), await deleteCustomer(a.id, actor(null)).catch((e) => e), await deleteCustomer(a.id, actor(99999)).catch((e) => e)]
-  assert(denied.every((d) => d instanceof Error), 'بدون actor / كاشير / مجهول / actor مزوّر → مرفوض')
+  const denied = [await deleteCustomer(a.id).catch((e) => e), await deleteCustomer(a.id, actor(null)).catch((e) => e), await deleteCustomer(a.id, actor(99999)).catch((e) => e)]
+  assert(denied.every((d) => d instanceof Error), 'بدون actor / مجهول / actor مزوّر → مرفوض')
   assert((await listCustomers('')).some((x) => x.id === a.id), 'المرفوض ما حذفش العميل')
 
+  const u = await cust('عميل يحذفه الكاشير')
+  await deleteCustomer(u.id, actor(cashierId))
+  assert(!(await listCustomers('')).some((x) => x.id === u.id), 'الكاشير يقدر يحذف عميل رصيده صفر')
+
   console.log('2) قواعد الحذف')
+  assert((await deleteCustomer(b.id, actor(cashierId)).catch((e) => e)) instanceof Error, 'الكاشير ما يقدرش يحذف عميل عليه رصيد')
   const e1 = await deleteCustomer(b.id, actor(adminId)).catch((e) => e)
   assert(e1 instanceof Error && /رصيده/.test(e1.message), 'عميل رصيده مش صفر → مرفوض برسالة واضحة')
   const walk = Number(((await db.execute('SELECT id FROM customers WHERE is_walk_in = 1 LIMIT 1')).rows[0] as any).id)
