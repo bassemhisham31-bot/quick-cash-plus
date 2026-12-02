@@ -1430,7 +1430,7 @@ export function buildThermalReceiptHtml(
 <style>
   ${BASE_STYLE}
   @page { size: ${widthMm}mm auto; margin: 0; }
-  * { color: #000 !important; }
+  * { color: #000 !important; -webkit-text-stroke: 0.45px #000; }
   body { line-height: 1.7; }
   body { font-family: Tahoma, Arial, sans-serif; margin: 0; padding: 0; color: #000; font-size: 12px; }
   .receipt { width: ${contentWidthMm}mm; margin-left: ${offsetMm}mm; margin-right: auto; text-align: center; }
@@ -1780,7 +1780,7 @@ export function buildDocumentReceiptHtml(d: DocReceiptData, printSettings: Print
 <style>
   * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   @page { size: ${widthMm}mm auto; margin: 0; }
-  * { color: #000 !important; }
+  * { color: #000 !important; -webkit-text-stroke: 0.45px #000; }
   body { line-height: 1.7; }
   body { font-family: Tahoma, Arial, sans-serif; margin: 0; padding: 0; color: #000; font-size: ${narrow ? 10.5 : 12}px; }
   .receipt { width: ${contentWidthMm}mm; margin-left: ${offsetMm}mm; margin-right: auto; padding-left: ${narrow ? 4 : 6}mm; padding-right: 1.5mm; }
