@@ -102,7 +102,10 @@ export function InventoryPage(): JSX.Element {
   }, [])
 
   async function refreshProducts(wId: number): Promise<void> {
-    setProducts(await window.api.catalog.listProducts(search, wId))
+    const list = await window.api.catalog.listProducts(search, wId)
+    setProducts(list)
+    // القائمة الكاملة: عشان اسم الصنف الرئيسي يظهر حتى لو البحث مخفيه
+    setAllProducts(search.trim() ? await window.api.catalog.listProducts('', wId) : list)
   }
 
   async function refreshAll(): Promise<void> {
@@ -502,6 +505,16 @@ export function InventoryPage(): JSX.Element {
                     </div>
                     <span>
                       {p.name}
+                      {p.stockSourceId != null && (
+                        <span style={{ display: 'block', fontSize: 11, color: 'var(--qcp-ink-faint)' }}>
+                          🛢️ بيتخصم من: {allProducts.find((m) => m.id === p.stockSourceId)?.name ?? 'صنف رئيسي'} ({p.stockSourceQty})
+                        </span>
+                      )}
+                      {allProducts.some((c) => c.stockSourceId === p.id) && (
+                        <span style={{ display: 'block', fontSize: 11, color: 'var(--qcp-ink-faint)' }}>
+                          🛢️ صنف رئيسي — عدد الأصناف المربوطة بيه: {allProducts.filter((c) => c.stockSourceId === p.id).length}
+                        </span>
+                      )}
                       {!p.showInPos && (
                         <span className="qcp-pill" style={{ marginInlineStart: 6, fontSize: 10 }}>
                           {t('inventory.hiddenFromPos')}
@@ -790,7 +803,21 @@ export function InventoryPage(): JSX.Element {
               </div>
             </div>
 
-            {!form.isService && form.parentProductId === '' && (
+            {form.id !== null && allProducts.some((c) => c.stockSourceId === form.id) && (
+              <div className="qcp-card" style={{ padding: 10, marginBottom: 10, background: 'var(--qcp-bg-sunken)' }}>
+                <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>🛢️ ده صنف رئيسي — الأصناف دي بتتخصم منه:</div>
+                {allProducts
+                  .filter((c) => c.stockSourceId === form.id)
+                  .map((c) => (
+                    <div key={c.id} style={{ fontSize: 13, padding: '2px 0' }}>
+                      {c.barcode} — {c.name}: الوحدة تخصم <b>{c.stockSourceQty}</b>
+                    </div>
+                  ))}
+                <div style={{ fontSize: 11.5, color: 'var(--qcp-ink-faint)', marginTop: 4 }}>لتغيير الربط افتح الصنف الفرعي نفسه.</div>
+              </div>
+            )}
+
+            {!form.isService && form.parentProductId === '' && !allProducts.some((c) => form.id !== null && c.stockSourceId === form.id) && (
               <div className="qcp-card" style={{ padding: 10, marginBottom: 10, background: 'var(--qcp-bg-sunken)' }}>
                 <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
                   <div className="qcp-field" style={{ flex: 2 }}>
@@ -832,7 +859,7 @@ export function InventoryPage(): JSX.Element {
               </div>
             )}
 
-            {!form.isService && form.stockSourceId === '' && (
+            {!form.isService && form.stockSourceId === '' && !allProducts.some((c) => form.id !== null && c.stockSourceId === form.id) && (
               <div className="qcp-card" style={{ padding: 10, marginBottom: 10, background: 'var(--qcp-bg-sunken)' }}>
                 <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
                   <div className="qcp-field" style={{ flex: 2 }}>
