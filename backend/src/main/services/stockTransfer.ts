@@ -1,3 +1,4 @@
+import { availableStock } from './stockSource'
 import { getDb } from '../db'
 import { assertWarehouseInScope } from './branches'
 import type { TransferInput, TransferResult } from '../../shared/types'
@@ -26,11 +27,7 @@ export async function transferStock(input: TransferInput, userId: number): Promi
       const name = (nameRs.rows[0] as any)?.name ?? `#${line.productId}`
       productNames.set(line.productId, name)
 
-      const stockRs = await tx.execute({
-        sql: 'SELECT quantity FROM stock WHERE product_id = ? AND warehouse_id = ?',
-        args: [line.productId, input.fromWarehouseId]
-      })
-      const available = stockRs.rows[0] ? Number((stockRs.rows[0] as any).quantity) : 0
+      const available = await availableStock(tx, Number(line.productId), Number(input.fromWarehouseId))
       if (available < line.qty) {
         throw new Error(`الكمية غير كافية بالمخزن المصدر للصنف: ${name}`)
       }

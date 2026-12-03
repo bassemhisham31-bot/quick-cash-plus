@@ -87,6 +87,7 @@ import { migration084CustomerTypeCreditLimit } from './migrations/084_customer_t
 import { migration085VendorTypeCreditLimit } from './migrations/085_vendor_type_credit_limit'
 import { migration086VendorOnlyTreasury } from './migrations/086_vendor_only_treasury'
 import { migration087ReceiptInkCustomerDelete } from './migrations/087_receipt_ink_customer_delete'
+import { migration088ProductStockSource } from './migrations/088_product_stock_source'
 import { seedDatabase } from './seed'
 
 let db: Client | null = null
@@ -231,7 +232,8 @@ const MIGRATIONS: Array<{ name: string; sql: string }> = [
   { name: '084_customer_type_credit_limit', sql: migration084CustomerTypeCreditLimit },
   { name: '085_vendor_type_credit_limit', sql: migration085VendorTypeCreditLimit },
   { name: '086_vendor_only_treasury', sql: migration086VendorOnlyTreasury },
-  { name: '087_receipt_ink_customer_delete', sql: migration087ReceiptInkCustomerDelete }
+  { name: '087_receipt_ink_customer_delete', sql: migration087ReceiptInkCustomerDelete },
+  { name: '088_product_stock_source', sql: migration088ProductStockSource }
 ]
 
 async function runMigrations(client: Client): Promise<void> {

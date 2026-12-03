@@ -1,3 +1,4 @@
+import { unitCost } from './stockSource'
 /**
  * مرتجع مبيعات بدون فاتورة (ويب) — أصناف بس، مع عميل اختياري.
  *  - المخزون بيرجع للمخزن المختار (الخدمات مالهاش مخزون).
@@ -87,7 +88,7 @@ export async function createDirectReturn(input: DirectReturnInput, userId: numbe
       await tx.execute({
         sql: `INSERT INTO direct_sales_return_items (return_id, product_id, product_name, qty, unit_price, amount, cost_price)
               VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        args: [returnId, product.id, product.name, qty, unitPrice, amount, Number(product.cost_price) || 0]
+        args: [returnId, product.id, product.name, qty, unitPrice, amount, await unitCost(tx, Number(product.id))]
       })
       if (!Number(product.is_service)) {
         await tx.execute({

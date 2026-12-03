@@ -132,6 +132,8 @@ export async function runReport(type: ReportType, filter: ReportFilter): Promise
       return categorySalesDaily(filter)
     case 'item_sales':
       return itemSales(filter)
+    case 'sub_items_sales':
+      return subItemsSales(filter)
     case 'sales_by_captain':
       return salesByCaptain(filter)
     case 'branch_comparison':
@@ -777,6 +779,95 @@ async function itemSales(filter: ReportFilter): Promise<ReportResult> {
     ],
     rows,
     totals: { qtySold: rows.reduce((s, r) => s + r.qtySold, 0), revenue: rows.reduce((s, r) => s + r.revenue, 0) }
+  }
+}
+
+/**
+ * مبيعات الأصناف اللي بتتخصم من رئيسي (جركن 17/18/20 من زيت أولين) صافي المرتجعات، مجمّعة تحت كل رئيسي مع بيعه المباشر.
+ * من غير تاريخ = من أول يوم شغل. بيشمل المبيعات اللي قبل الربط كمان (الحساب من بنود الفواتير).
+ */
+async function subItemsSales(filter: ReportFilter): Promise<ReportResult> {
+  const db = getDb()
+  const n = (v: number): number => Math.round(v * 1000) / 1000
+  const wh = filter.warehouseId ? [filter.warehouseId] : []
+  const sale = dateConditions(filter, 'i.created_at', 'i.branch_id')
+  const ret = dateConditions(filter, 'r.created_at', 'r.branch_id')
+  const productsRs = await db.execute(
+    `SELECT p.id, p.name, m.id AS mainId, m.name AS mainName, p.stock_source_qty AS unitQty
+     FROM products p JOIN products m ON m.id = p.stock_source_id
+     WHERE p.stock_source_qty > 0 AND p.deleted_at IS NULL
+     ORDER BY m.name, p.stock_source_qty, p.name`
+  )
+  const totals = async (sql: string, args: unknown[]): Promise<Map<number, { qty: number; amount: number }>> => {
+    const rs = await db.execute({ sql, args: args as any })
+    return new Map((rs.rows as any[]).map((r) => [Number(r.id), { qty: Number(r.qty), amount: Number(r.amount) }]))
+  }
+  const sold = await totals(
+    `SELECT si.product_id AS id, SUM(si.qty) AS qty, SUM(si.total) AS amount
+     FROM sales_items si JOIN sales_invoices i ON i.id = si.invoice_id
+     WHERE i.deleted_at IS NULL ${sale.sql} ${wh.length ? 'AND COALESCE(si.warehouse_id, i.warehouse_id) = ?' : ''}
+     GROUP BY si.product_id`,
+    [...sale.args, ...wh]
+  )
+  const returned = await totals(
+    `SELECT si.product_id AS id, SUM(ri.qty) AS qty, SUM(ri.amount) AS amount
+     FROM sales_return_items ri JOIN sales_returns r ON r.id = ri.return_id
+     JOIN sales_items si ON si.id = ri.sales_item_id JOIN sales_invoices i ON i.id = si.invoice_id
+     WHERE i.deleted_at IS NULL ${ret.sql} ${wh.length ? 'AND COALESCE(si.warehouse_id, i.warehouse_id) = ?' : ''}
+     GROUP BY si.product_id`,
+    [...ret.args, ...wh]
+  )
+  const direct = await totals(
+    `SELECT ri.product_id AS id, SUM(ri.qty) AS qty, SUM(ri.amount) AS amount
+     FROM direct_sales_return_items ri JOIN direct_sales_returns r ON r.id = ri.return_id
+     WHERE 1 = 1 ${ret.sql} ${wh.length ? 'AND r.warehouse_id = ?' : ''}
+     GROUP BY ri.product_id`,
+    [...ret.args, ...wh]
+  )
+
+  const line = (id: number, main: string, item: string, unitQty: number) => {
+    const s = sold.get(id) ?? { qty: 0, amount: 0 }
+    const a = returned.get(id) ?? { qty: 0, amount: 0 }
+    const b = direct.get(id) ?? { qty: 0, amount: 0 }
+    const returnedQty = a.qty + b.qty
+    const netQty = s.qty - returnedQty
+    return { main, item, unitQty, soldQty: s.qty, returnedQty, netQty, netKg: n(netQty * unitQty), amount: n(s.amount - a.amount - b.amount) }
+  }
+  const groups = new Map<number, any[]>()
+  for (const p of productsRs.rows as any[]) {
+    const list = groups.get(Number(p.mainId)) ?? []
+    list.push(p)
+    groups.set(Number(p.mainId), list)
+  }
+  const rows: Record<string, any>[] = []
+  let grandKg = 0
+  let grandAmount = 0
+  for (const [mainId, list] of groups) {
+    const mainName = String(list[0].mainName)
+    const lines = list.map((p) => line(Number(p.id), mainName, String(p.name), Number(p.unitQty)))
+    lines.push(line(mainId, mainName, 'بيع مباشر من الرئيسي', 1))
+    const netKg = lines.reduce((s, l) => s + l.netKg, 0)
+    const amount = lines.reduce((s, l) => s + l.amount, 0)
+    grandKg += netKg
+    grandAmount += amount
+    // إجمالي كل رئيسي: الكمية المخصومة والمبلغ بس (العدد مايتجمعش بين أحجام مختلفة)
+    rows.push(...lines, { main: mainName, item: 'إجمالي ' + mainName, unitQty: '', soldQty: '', returnedQty: '', netQty: '', netKg: n(netKg), amount: n(amount), _subtotal: 1 })
+  }
+  const num = (key: string, label: string) => ({ key, label, align: 'end' as const, format: 'number' as const })
+  return {
+    title: 'مبيعات الجراكن (الأصناف الفرعية)',
+    columns: [
+      { key: 'main', label: 'الصنف الرئيسي' },
+      { key: 'item', label: 'الصنف' },
+      num('unitQty', 'الوحدة تخصم'),
+      num('soldQty', 'العدد المباع'),
+      num('returnedQty', 'المرتجع'),
+      num('netQty', 'صافي العدد'),
+      num('netKg', 'المخصوم من الرئيسي (كيلو)'),
+      { key: 'amount', label: 'صافي المبيعات', align: 'end', format: 'currency' }
+    ],
+    rows: rows as ReportResult['rows'],
+    totals: { netKg: n(grandKg), amount: n(grandAmount) }
   }
 }
 

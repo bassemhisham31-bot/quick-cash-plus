@@ -42,6 +42,7 @@ const REPORT_OPTIONS: { type: ReportType; icon: string; label: string }[] = [
   { type: 'restaurant_table_activity', icon: '🪑', label: 'نشاط الترابيزات' },
   { type: 'category_sales_daily', icon: '🗂️', label: 'مبيعات التصنيف اليومية' },
   { type: 'item_sales', icon: '📦', label: 'مبيعات كل صنف' },
+  { type: 'sub_items_sales', icon: '🛢️', label: 'مبيعات الجراكن (الأصناف الفرعية)' },
   { type: 'sales_by_captain', icon: '🧑‍🍳', label: 'مبيعات كل كابتن' }
 ]
 
@@ -215,6 +216,9 @@ function ReportBuilderTab({ warehouses }: { warehouses: Warehouse[] }): JSX.Elem
         )}
         {(selectedType === 'customers_consolidated' || selectedType === 'vendors_consolidated') && (
           <span style={{ fontSize: 12, color: 'var(--qcp-ink-faint)' }}>بدون فترة — بيعرض الأرصدة الحالية للكل</span>
+        )}
+        {selectedType === 'sub_items_sales' && (
+          <span style={{ fontSize: 12, color: 'var(--qcp-ink-faint)' }}>سيب التاريخين فاضيين = من أول يوم شغل</span>
         )}
         {selectedType === 'customer_daily_debts' && (
           <span style={{ fontSize: 12, color: 'var(--qcp-ink-faint)' }}>سيب التاريخين فاضيين = النهارده بس</span>

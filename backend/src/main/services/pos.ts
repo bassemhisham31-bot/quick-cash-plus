@@ -6,6 +6,7 @@ import { getLoyaltySettings, getPosUiSettings, getTaxSettings } from './settings
 import { notifySaleByWhatsApp } from './whatsapp'
 import { checkRecipeStock, deductRecipeIfAny } from './recipes'
 import { cleanDate } from './salePayments'
+import { getStockSource, unitCost } from './stockSource'
 import type { CheckoutInput, CheckoutResult, PaymentMethod } from '../../shared/types'
 
 /**
@@ -211,8 +212,31 @@ export async function checkout(
     // الصنف اللي ليه وصفة (BOM) بيتفحص من كفاية خاماته، مش من مخزونه هو نفسه (غالبًا مالوش مخزون فعلي).
     // المطعم بيبعت allowNegativeStock بنفسه؛ البيع العادي بيسمح بالسالب بس لو الخيار مفعّل في الإعدادات (بيتفحص هنا مش في الواجهة)
     const allowNegative = input.allowNegativeStock === true || (await getPosUiSettings()).allowNegativeStock
+    // الأصناف المربوطة برئيسي (جركن ← كيلو) بتتفحص مجمّعة: كل اللي هيتخصم من الرئيسي في الفاتورة (فروعه + بيعه المباشر)
+    if (!allowNegative) {
+      const sourceNeeds = new Map<string, { sourceId: number; warehouseId: number; need: number; name: string }>()
+      for (const line of input.lines) {
+        if (line.isTemp || isServiceLine(line)) continue
+        const source = await getStockSource(tx, line.productId)
+        if (!source) continue
+        const wh = line.warehouseId ?? warehouseId
+        const key = `${source.sourceId}:${wh}`
+        const entry = sourceNeeds.get(key) ?? { sourceId: source.sourceId, warehouseId: wh, need: 0, name: line.name }
+        entry.need += line.qty * source.qty
+        sourceNeeds.set(key, entry)
+      }
+      for (const n of sourceNeeds.values()) {
+        const direct = input.lines
+          .filter((l) => !l.isTemp && l.productId === n.sourceId && (l.warehouseId ?? warehouseId) === n.warehouseId)
+          .reduce((s, l) => s + l.qty, 0)
+        const rs = await tx.execute({ sql: 'SELECT quantity FROM stock WHERE product_id = ? AND warehouse_id = ?', args: [n.sourceId, n.warehouseId] })
+        const have = rs.rows[0] ? Number((rs.rows[0] as any).quantity) : 0
+        if (have + 1e-6 < n.need + direct) throw new Error(`الكمية غير كافية في الصنف الرئيسي للصنف: ${n.name}`)
+      }
+    }
     for (const line of input.lines) {
       if (line.isTemp || isServiceLine(line)) continue
+      if (await getStockSource(tx, line.productId)) continue
       const lineWarehouseId = line.warehouseId ?? warehouseId
       if (!allowNegative) {
         const recipeCheck = await checkRecipeStock(tx, line.productId, line.qty, lineWarehouseId)
@@ -338,8 +362,7 @@ export async function checkout(
       const lineProductId = line.isTemp ? tempItemProductId : line.productId
       const isService = isServiceLine(line)
       // تكلفة الوحدة وقت البيع — بتتسجّل عشان تكلفة البضاعة المباعة في القيود متتغيّرش لو التكلفة اتعدّلت بعد كده (الخدمة من غير تكلفة بضاعة)
-      const costRs = line.isTemp || isService ? null : await tx.execute({ sql: 'SELECT cost_price FROM products WHERE id = ?', args: [line.productId] })
-      const lineCost = costRs?.rows[0] ? Number((costRs.rows[0] as any).cost_price) : 0
+      const lineCost = line.isTemp || isService ? 0 : await unitCost(tx, line.productId)
       const serviceAmount = isService && Number(line.serviceAmount) > 0 ? Number(line.serviceAmount) : null
       await tx.execute({
         sql: `INSERT INTO sales_items (invoice_id, product_id, product_name, barcode, qty, unit_price, discount, total, serial_number, note, warehouse_id, cost_price, service_amount)
@@ -405,6 +428,8 @@ export async function checkout(
         const mode = String(prod.purchase_mode ?? 'every_sale')
         if (mode === 'none') continue
         if (mode === 'min_stock') {
+          // الصنف المربوط برئيسي مالوش رصيد خاص — حد الطلب بيتحدد على الرئيسي
+          if (await getStockSource(tx, line.productId)) continue
           // الرصيد بعد البيع (كل مخازن الفرع) وصل للحد الأدنى؟ → طلب شراء واحد بس مفتوح للصنف
           const wf = branchWarehouseFilter('warehouse_id')
           const stockRs = await tx.execute({

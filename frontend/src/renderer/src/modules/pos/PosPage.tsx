@@ -97,14 +97,44 @@ function formatQty(q: number): string {
   return Number.isInteger(q) ? String(q) : q.toFixed(3).replace(/0+$/, '').replace(/\.$/, '')
 }
 
+/**
+ * تسريع فتح شاشة البيع: آخر قائمة أصناف ومخازن (في الذاكرة + المتصفح من غير الصور) بتظهر فورًا،
+ * وبعدها بتتحدّث من السيرفر.
+ */
+const POS_CACHE_KEY = 'qcp.pos.catalog.v1'
+interface PosCache {
+  warehouses: Warehouse[]
+  warehouseId: number
+  products: Product[]
+}
+let posMemoryCache: PosCache | null = null
+function readPosCache(): PosCache | null {
+  if (posMemoryCache) return posMemoryCache
+  try {
+    const parsed = JSON.parse(localStorage.getItem(POS_CACHE_KEY) ?? 'null')
+    return parsed && Array.isArray(parsed.products) && Array.isArray(parsed.warehouses) ? parsed : null
+  } catch {
+    return null
+  }
+}
+function writePosCache(cache: PosCache): void {
+  posMemoryCache = cache
+  try {
+    localStorage.setItem(POS_CACHE_KEY, JSON.stringify({ ...cache, products: cache.products.map((p) => ({ ...p, imageDataUrl: null })) }))
+  } catch {
+    /* مساحة المتصفح مليانة — الذاكرة كفاية */
+  }
+}
+
 export function PosPage(): JSX.Element {
   const { t } = useTranslation()
   const user = useAppStore((s) => s.user)
   const disabledFeatures = useAppStore((s) => s.disabledFeatures)
 
-  const [products, setProducts] = useState<Product[]>([])
+  const [cached] = useState(readPosCache)
+  const [products, setProducts] = useState<Product[]>(cached?.products ?? [])
   // آخر قائمة كاملة (من غير بحث) — بنطابق منها الكود فورًا وإحنا بنكتب، من غير ما نستنى رد السيرفر
-  const catalogRef = useRef<Product[]>([])
+  const catalogRef = useRef<Product[]>(cached?.products ?? [])
   // البحث اللي القائمة المعروضة (products) اتجابت بيه — لو نفس اللي اتكتب لما الكاشير يدوس Enter بنضيف من غير ما نستنى السيرفر
   const productsTermRef = useRef('')
   function applyProducts(term: string, list: Product[]): void {
@@ -166,8 +196,14 @@ export function PosPage(): JSX.Element {
   const [dayOpen, setDayOpen] = useState(true)
   const [customers, setCustomers] = useState<CustomerView[]>([])
   const [customerId, setCustomerId] = useState<number | null>(null)
-  const [warehouses, setWarehouses] = useState<Warehouse[]>([])
-  const [warehouseId, setWarehouseId] = useState<number | null>(null)
+  const [warehouses, setWarehouses] = useState<Warehouse[]>(cached?.warehouses ?? [])
+  const [warehouseId, setWarehouseId] = useState<number | null>(cached?.warehouseId ?? null)
+  // بيحفظ القائمة الكاملة للفتحة الجاية
+  useEffect(() => {
+    if (warehouseId && warehouses.length && !search.trim() && !productsTermRef.current && products.length) {
+      writePosCache({ warehouses, warehouseId, products })
+    }
+  }, [products, warehouses, warehouseId])
   const [priceTier, setPriceTier] = useState<PriceTier>('retail')
   const [taxSettings, setTaxSettings] = useState<TaxSettings | null>(null)
   const [printSettings, setPrintSettings] = useState<PrintSettings | null>(null)
@@ -252,7 +288,7 @@ export function PosPage(): JSX.Element {
     if (!warehouseId) return
     const id = setTimeout(() => {
       window.api.catalog.listProducts(search, warehouseId).then((l) => applyProducts(search, l))
-    }, 200)
+    }, search ? 200 : 0)
     return () => clearTimeout(id)
   }, [search, warehouseId])
 
@@ -392,6 +428,8 @@ export function PosPage(): JSX.Element {
   cartRef.current = { cart, discountType, discountValue, customerId, customerLabel, warehouseId, total }
   // شاشة الدفع مفتوحة لـ«حفظ بدون ترحيل» (نفس الشاشة بالظبط، بس التأكيد بيحفظ من غير ترحيل)
   const [unpostedPay, setUnpostedPay] = useState(false)
+  // «اطبع الفاتورة» في شاشة الدفع: الحفظ النهائي لفاتورة غير مرحّلة مابيطبعش إلا لو اتعلّمت (اتطبعت وقت الحفظ بدون ترحيل)
+  const [printAfterPost, setPrintAfterPost] = useState(false)
   // اختيارات الدفع المحفوظة مع الفاتورة غير المرحّلة — بترجع في شاشة الدفع وقت الحفظ النهائي
   const pendingPaymentRef = useRef<HeldPaymentInfo | null>(null)
   const finalizingWhatsAppSentRef = useRef(false)
@@ -927,6 +965,7 @@ export function PosPage(): JSX.Element {
       }
     }
     paymentOpenedAtRef.current = Date.now()
+    setPrintAfterPost(finalizingHeldRef.current == null && !!printSettings?.autoPrintAfterSale)
     if (creditOnlyPay) setPaymentMethod('credit')
     setPaid('')
     setSplitRows([])
@@ -1108,7 +1147,7 @@ export function PosPage(): JSX.Element {
       setShowPayment(false)
       const view = await window.api.invoices.getView(result.invoiceId)
       setReceipt(view)
-      if (printSettings?.autoPrintAfterSale) {
+      if (printAfterPost) {
         window.api.print.receipt(result.invoiceId)
       }
       // الحفظ النهائي نجح → الفاتورة غير المرحّلة تتشال من القايمة
@@ -2139,6 +2178,13 @@ export function PosPage(): JSX.Element {
             )}
 
             {error && <div className="rst-error" style={{ marginTop: 8 }}>⚠️ {error}</div>}
+
+            {!unpostedPay && (
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, cursor: 'pointer', fontWeight: 600 }}>
+                <input type="checkbox" checked={printAfterPost} onChange={(e) => setPrintAfterPost(e.target.checked)} />
+                🖨️ اطبع الفاتورة بعد الحفظ
+              </label>
+            )}
 
             <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>
               <button

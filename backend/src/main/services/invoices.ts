@@ -1,3 +1,4 @@
+import { availableStock } from './stockSource'
 import { brandName } from './brand'
 import { getDb } from '../db'
 import { assertBranchAccess, branchFilter } from './branchScope'
@@ -242,11 +243,7 @@ export async function restoreInvoice(invoiceId: number, userId: number): Promise
       const remaining = Number(line.qty) - Number(line.returnedQty)
       if (remaining > 0 && !Number(line.is_service)) {
         const lineWh = line.warehouse_id != null ? Number(line.warehouse_id) : warehouseId
-        const stockRs = await tx.execute({
-          sql: 'SELECT quantity FROM stock WHERE product_id = ? AND warehouse_id = ?',
-          args: [line.product_id, lineWh]
-        })
-        const available = stockRs.rows[0] ? Number((stockRs.rows[0] as any).quantity) : 0
+        const available = await availableStock(tx, Number(line.product_id), Number(lineWh))
         if (available < remaining) {
           throw new Error(`الكمية غير كافية في المخزون لاستعادة الفاتورة (الصنف: ${line.product_name})`)
         }

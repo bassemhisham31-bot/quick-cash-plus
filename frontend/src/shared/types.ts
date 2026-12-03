@@ -76,6 +76,9 @@ export interface Product {
   parentProductId: number | null
   /** الوحدة الكبيرة فيها كام من الصنف ده (مثلًا 100) */
   unitsPerParent: number
+  /** الصنف الرئيسي اللي بيتخصم منه (بدل رصيد خاص)، وكل وحدة بتخصم كام */
+  stockSourceId: number | null
+  stockSourceQty: number
   /** رصيد الصنف الكبير في نفس المخزن (للعرض في شاشة البيع) */
   parentQuantity: number
 }
@@ -107,6 +110,9 @@ export interface ProductInput {
   reorderQty?: number
   parentProductId?: number | null
   unitsPerParent?: number
+  /** الصنف الرئيسي اللي بيتخصم منه (بدل رصيد خاص)، وكل وحدة بتخصم كام */
+  stockSourceId?: number | null
+  stockSourceQty?: number
 }
 
 export interface ProductUpdateInput {
@@ -134,6 +140,9 @@ export interface ProductUpdateInput {
   reorderQty?: number
   parentProductId?: number | null
   unitsPerParent?: number
+  /** الصنف الرئيسي اللي بيتخصم منه (بدل رصيد خاص)، وكل وحدة بتخصم كام */
+  stockSourceId?: number | null
+  stockSourceQty?: number
 }
 
 export type NotificationSeverity = 'critical' | 'warning'
@@ -1225,6 +1234,7 @@ export const REPORT_TYPES = [
   'restaurant_table_activity',
   'category_sales_daily',
   'item_sales',
+  'sub_items_sales',
   'sales_by_captain',
   'branch_comparison'
 ] as const

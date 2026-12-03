@@ -1,3 +1,4 @@
+import { availableStock, getStockSource } from './stockSource'
 import { getDb } from '../db'
 import { assertBranchAccess, branchesEnabled, branchFilter, requireBranchId } from './branchScope'
 import { cleanDate } from './salePayments'
@@ -74,6 +75,14 @@ export async function createPurchaseInvoice(
         sql: 'UPDATE products SET cost_price = ? WHERE id = ?',
         args: [line.purchasePrice, line.productId]
       })
+      // شراء صنف مربوط برئيسي (جركن): الكمية بتدخل رصيد الرئيسي (trigger)، وتكلفة الرئيسي = سعر الشراء ÷ المعامل
+      const source = await getStockSource(tx, line.productId)
+      if (source) {
+        await tx.execute({
+          sql: 'UPDATE products SET cost_price = ? WHERE id = ?',
+          args: [Math.round((line.purchasePrice / source.qty) * 10000) / 10000, source.sourceId]
+        })
+      }
     }
 
     // البنود اللي اتشترت من قائمة "مطلوب شراؤه" بتتعلّم "اتشترت" وتتربط بالفاتورة
@@ -237,11 +246,7 @@ export async function returnPurchaseLines(
         args: [returnId, line.purchaseItemId, line.qty, refundAmount]
       })
 
-      const stockRs = await tx.execute({
-        sql: 'SELECT quantity FROM stock WHERE product_id = ? AND warehouse_id = ?',
-        args: [item.product_id, warehouseId]
-      })
-      const available = stockRs.rows[0] ? Number((stockRs.rows[0] as any).quantity) : 0
+      const available = await availableStock(tx, Number(item.product_id), Number(warehouseId))
       if (available < line.qty) {
         throw new Error(`الكمية غير كافية في المخزون لاسترجاع الصنف: ${item.product_name}`)
       }

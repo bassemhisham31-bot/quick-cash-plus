@@ -1,3 +1,4 @@
+import { getStockSource } from './stockSource'
 import ExcelJS from 'exceljs'
 import { getDb } from '../db'
 import { getDefaultWarehouseId } from '../db/seed'
@@ -242,7 +243,8 @@ export async function importProductsFromExcel(dataBase64: string): Promise<Produ
             }
           }
 
-          if (quantity !== null) {
+          // الصنف المربوط برئيسي رصيده من الرئيسي — عمود الكمية بيتجاهل
+          if (quantity !== null && !(await getStockSource(db, productId))) {
             const stockRs = await db.execute({
               sql: 'SELECT quantity FROM stock WHERE product_id = ? AND warehouse_id = ?',
               args: [productId, warehouseId]

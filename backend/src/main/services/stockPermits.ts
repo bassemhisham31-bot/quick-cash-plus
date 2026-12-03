@@ -1,3 +1,4 @@
+import { availableStock } from './stockSource'
 import { getDb } from '../db'
 import { assertBranchAccess, branchWarehouseFilter } from './branchScope'
 import { assertWarehouseInScope } from './branches'
@@ -20,11 +21,7 @@ export async function createStockPermit(input: StockPermitInput, userId: number)
 
   if (input.type === 'deduction') {
     for (const line of input.lines) {
-      const stockRs = await db.execute({
-        sql: 'SELECT quantity FROM stock WHERE product_id = ? AND warehouse_id = ?',
-        args: [line.productId, input.warehouseId]
-      })
-      const available = stockRs.rows[0] ? Number((stockRs.rows[0] as any).quantity) : 0
+      const available = await availableStock(db, Number(line.productId), Number(input.warehouseId))
       if (available < line.qty) {
         return { ok: false, error: `الكمية غير كافية في المخزون للصنف: ${line.name}` }
       }
@@ -105,11 +102,7 @@ export async function deleteStockPermit(permitId: number, userId: number): Promi
 
   if (type === 'addition') {
     for (const line of lines) {
-      const stockRs = await db.execute({
-        sql: 'SELECT quantity FROM stock WHERE product_id = ? AND warehouse_id = ?',
-        args: [line.product_id, warehouseId]
-      })
-      const available = stockRs.rows[0] ? Number((stockRs.rows[0] as any).quantity) : 0
+      const available = await availableStock(db, Number(line.product_id), Number(warehouseId))
       if (available < Number(line.qty)) {
         return { ok: false, error: `تعذّر حذف الإذن: جزء من كمية الصنف "${line.product_name}" تم بيعه/صرفه بالفعل` }
       }

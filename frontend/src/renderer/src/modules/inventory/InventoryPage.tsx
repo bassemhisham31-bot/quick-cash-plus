@@ -49,7 +49,9 @@ const emptyForm = {
   purchaseMode: 'every_sale' as PurchaseMode,
   reorderQty: '0',
   parentProductId: '' as number | '',
-  unitsPerParent: ''
+  unitsPerParent: '',
+  stockSourceId: '' as number | '',
+  stockSourceQty: ''
 }
 
 function daysUntil(dateStr: string): number {
@@ -219,7 +221,9 @@ export function InventoryPage(): JSX.Element {
       purchaseMode: p.purchaseMode,
       reorderQty: String(p.reorderQty),
       parentProductId: p.parentProductId ?? '',
-      unitsPerParent: p.parentProductId ? String(p.unitsPerParent) : ''
+      unitsPerParent: p.parentProductId ? String(p.unitsPerParent) : '',
+      stockSourceId: p.stockSourceId ?? '',
+      stockSourceQty: p.stockSourceId ? String(p.stockSourceQty) : ''
     })
     setShowForm(true)
   }
@@ -277,13 +281,18 @@ export function InventoryPage(): JSX.Element {
     reorderQty: number
     parentProductId: number | null
     unitsPerParent: number
+    stockSourceId: number | null
+    stockSourceQty: number
   } {
     const commission = form.isService && form.commissionEnabled
+    const linked = !form.isService && form.stockSourceId !== ''
     return {
+      stockSourceId: linked ? Number(form.stockSourceId) : null,
+      stockSourceQty: linked ? Number(form.stockSourceQty) || 0 : 0,
       purchaseMode: form.isService ? 'none' : form.purchaseMode,
       reorderQty: form.purchaseMode === 'min_stock' ? Number(form.reorderQty) || 0 : 0,
-      parentProductId: form.isService || form.parentProductId === '' ? null : Number(form.parentProductId),
-      unitsPerParent: form.isService || form.parentProductId === '' ? 0 : Number(form.unitsPerParent) || 0,
+      parentProductId: linked || form.isService || form.parentProductId === '' ? null : Number(form.parentProductId),
+      unitsPerParent: linked || form.isService || form.parentProductId === '' ? 0 : Number(form.unitsPerParent) || 0,
       isService: form.isService,
       commissionEnabled: commission,
       commissionPercent: commission ? Number(form.commissionPercent) || 0 : 0,
@@ -295,7 +304,11 @@ export function InventoryPage(): JSX.Element {
     e.preventDefault()
     if (!warehouseId) return
     setFormError(null)
-    if (!form.isService && form.parentProductId !== '' && !(Number(form.unitsPerParent) > 0)) {
+    if (!form.isService && form.stockSourceId !== '' && !(Number(form.stockSourceQty) > 0)) {
+      setFormError('اكتب الوحدة دي بتخصم كام من الصنف الرئيسي')
+      return
+    }
+    if (!form.isService && form.stockSourceId === '' && form.parentProductId !== '' && !(Number(form.unitsPerParent) > 0)) {
       setFormError('اكتب الوحدة الكبيرة فيها كام من الصنف ده')
       return
     }
@@ -755,7 +768,7 @@ export function InventoryPage(): JSX.Element {
             </div>
 
             <div style={{ display: 'flex', gap: 10 }}>
-              {form.id === null && (
+              {form.id === null && form.stockSourceId === '' && (
                 <div className="qcp-field" style={{ flex: 1 }}>
                   <label>{t('inventory.openingQuantity')}</label>
                   <input
@@ -777,7 +790,49 @@ export function InventoryPage(): JSX.Element {
               </div>
             </div>
 
-            {!form.isService && (
+            {!form.isService && form.parentProductId === '' && (
+              <div className="qcp-card" style={{ padding: 10, marginBottom: 10, background: 'var(--qcp-bg-sunken)' }}>
+                <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+                  <div className="qcp-field" style={{ flex: 2 }}>
+                    <label>🛢️ بيتخصم من صنف رئيسي (جركن من زيت بالكيلو)</label>
+                    <select
+                      className="qcp-select"
+                      value={form.stockSourceId}
+                      onChange={(e) => setForm((f) => ({ ...f, stockSourceId: e.target.value === '' ? '' : Number(e.target.value) }))}
+                    >
+                      <option value="">— لا، له رصيد خاص بيه —</option>
+                      {allProducts
+                        .filter((p) => !p.isService && p.id !== form.id && p.stockSourceId == null)
+                        .map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.barcode} — {p.name}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                  {form.stockSourceId !== '' && (
+                    <div className="qcp-field" style={{ flex: 1 }}>
+                      <label>الوحدة تخصم كام؟</label>
+                      <input
+                        className="qcp-input"
+                        type="number"
+                        min={0}
+                        step="any"
+                        placeholder="مثال: 18"
+                        value={form.stockSourceQty}
+                        onChange={(e) => setForm((f) => ({ ...f, stockSourceQty: e.target.value }))}
+                      />
+                    </div>
+                  )}
+                </div>
+                <div style={{ fontSize: 11.5, color: 'var(--qcp-ink-faint)', marginTop: 4 }}>
+                  مثال: «جركن أولين 18 كيلو» بيتخصم من «زيت أولين» والوحدة تخصم 18. الصنف ده مالوش رصيد خاص: بيع جركن بينقص 18 كيلو من
+                  الرئيسي (ولو كان له رصيد قديم بيتصفّر).
+                </div>
+              </div>
+            )}
+
+            {!form.isService && form.stockSourceId === '' && (
               <div className="qcp-card" style={{ padding: 10, marginBottom: 10, background: 'var(--qcp-bg-sunken)' }}>
                 <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
                   <div className="qcp-field" style={{ flex: 2 }}>
