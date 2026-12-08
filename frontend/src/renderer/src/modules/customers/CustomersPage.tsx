@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAppStore } from '../../store/appStore'
 import { StatementModal } from '../../components/StatementModal'
+import { alertDialog, confirmDialog } from '../../components/ConfirmDialogHost'
 import { formatCurrency as currency } from '../../lib/currency'
 import { playSound } from '../../lib/sounds'
 import type { CustomerView, PaymentMethod, StatementView, VendorView } from '../../../../shared/types'
@@ -88,6 +89,24 @@ export function CustomersPage(): JSX.Element {
     refresh()
   }
 
+  async function handleDeleteCustomer(customer: CustomerView): Promise<void> {
+    const balance = Math.round(customer.balance * 100) / 100
+    const warning = balance
+      ? `\n\n⚠️ ${balance > 0 ? 'العميل لسه عليه' : 'العميل لسه ليه'} ${currency(Math.abs(balance))} — لو مسحته المبلغ هيختفي من إجمالي المديونيات.`
+      : ''
+    const ok = await confirmDialog(`مسح العميل «${customer.name}»؟\nهيختفي من القوايم والتقارير، وفواتيره القديمة هتفضل محفوظة.${warning}`, {
+      confirmLabel: 'امسح العميل',
+      danger: true
+    })
+    if (!ok) return
+    try {
+      await window.api.customers.delete(customer.id)
+    } catch (err: any) {
+      await alertDialog(err?.message ?? 'تعذر مسح العميل')
+    }
+    refresh()
+  }
+
   return (
     <div>
       <div
@@ -153,6 +172,20 @@ export function CustomersPage(): JSX.Element {
               <input type="checkbox" checked={c.loyaltyEnabled} onChange={() => handleToggleLoyalty(c)} />
               {t('parties.loyaltyEnabledForCustomer')}
             </label>
+
+            {user?.role === 'admin' && (
+              <button
+                className="qcp-btn qcp-btn-secondary"
+                style={{ marginTop: 8, padding: '2px 8px', fontSize: 11, color: 'var(--qcp-critical)' }}
+                title="مسح العميل"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  void handleDeleteCustomer(c)
+                }}
+              >
+                🗑️ مسح العميل
+              </button>
+            )}
 
             <div style={{ marginTop: 8, fontSize: 11.5 }} onClick={(e) => e.stopPropagation()}>
               {c.linkedVendorId ? (

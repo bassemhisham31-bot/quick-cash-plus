@@ -153,6 +153,7 @@ import {
 import { getNotifications } from './services/notifications'
 import {
   createCustomer,
+  deleteCustomer,
   getCustomerStatement,
   linkCustomerVendor,
   listCustomers,
@@ -396,6 +397,8 @@ export function buildHandlerMap(): Record<string, ChannelHandler> {
 
     'customers:list': (search: string) => listCustomers(search),
     'customers:create': (input: CustomerInput) => createCustomer(input),
+    // آخر argument هو اللي السيرفر بيضيفه من التوكن — ناخد الأخير عشان أي argument زيادة من العميل ما يتحسبش هوية
+    'customers:delete': (customerId: number, ...rest: unknown[]) => deleteCustomer(customerId, rest[rest.length - 1]),
     'customers:getStatement': (customerId: number) => getCustomerStatement(customerId),
     'customers:recordPayment': (customerId: number, amount: number, method: PaymentMethod, note: string, userId: number) =>
       recordCustomerPayment(customerId, amount, method, note, userId),

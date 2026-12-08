@@ -801,7 +801,8 @@ const api = {
     linkVendor: (customerId: number, vendorId: number): Promise<CustomerView> =>
       invoke('customers:linkVendor', customerId, vendorId),
     unlinkVendor: (customerId: number): Promise<CustomerView> =>
-      invoke('customers:unlinkVendor', customerId)
+      invoke('customers:unlinkVendor', customerId),
+    delete: (customerId: number): Promise<{ id: number; name: string; balance: number }> => invoke('customers:delete', customerId)
   },
   vendors: {
     list: (search = ''): Promise<VendorView[]> => invoke('vendors:list', search),

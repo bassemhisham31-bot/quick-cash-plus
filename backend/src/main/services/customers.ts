@@ -1,4 +1,5 @@
 import { getDb } from '../db'
+import { isActorMeta } from '../../shared/activityActor'
 import type { CustomerInput, CustomerView, PaymentMethod, StatementEntry, StatementView } from '../../shared/types'
 
 const CUSTOMER_SELECT = `
@@ -68,6 +69,22 @@ export async function createCustomer(input: CustomerInput): Promise<CustomerView
     ]
   })
   return fetchCustomerView(Number(rs.lastInsertRowid))
+}
+
+/**
+ * حذف عميل (للأدمن بس): حذف «ناعم» — بيختفي من القوايم وإجماليات المديونية، وفواتيره وحركاته القديمة بتفضل محفوظة.
+ * مسموح حتى لو عليه/ليه رصيد (الواجهة بتحذّر بالرصيد قبل التأكيد)، والرصيد بيفضل مكتوب في سجله المحذوف.
+ */
+export async function deleteCustomer(customerId: number, actor?: unknown): Promise<{ id: number; name: string; balance: number }> {
+  const db = getDb()
+  const userId = isActorMeta(actor) ? actor.userId : null
+  const user = userId ? ((await db.execute({ sql: 'SELECT role FROM users WHERE id = ?', args: [userId] })).rows[0] as any) : null
+  if (user?.role !== 'admin') throw new Error('حذف العميل للأدمن فقط')
+  const row = (await db.execute({ sql: 'SELECT id, name, balance, is_walk_in FROM customers WHERE id = ? AND deleted_at IS NULL', args: [customerId] })).rows[0] as any
+  if (!row) throw new Error('العميل غير موجود')
+  if (row.is_walk_in) throw new Error('العميل النقدي الافتراضي لا يمكن حذفه')
+  await db.execute({ sql: "UPDATE customers SET deleted_at = datetime('now'), linked_vendor_id = NULL WHERE id = ?", args: [customerId] })
+  return { id: Number(row.id), name: String(row.name), balance: Number(row.balance) }
 }
 
 export async function updateCustomerLoyaltyEnabled(customerId: number, enabled: boolean): Promise<CustomerView> {

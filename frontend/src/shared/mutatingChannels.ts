@@ -56,6 +56,7 @@ export const MUTATING_CHANNELS = new Set<string>([
   'cash:openDay',
   'cash:closeDay',
   'customers:create',
+  'customers:delete',
   'customers:recordPayment',
   'customers:updateLoyaltyEnabled',
   'customers:linkVendor',
