@@ -14,10 +14,13 @@ function sanitizeFileName(name: string): string {
 export async function exportReportToExcel(report: ReportResult): Promise<WebExportResult> {
   try {
     const workbook = new ExcelJS.Workbook()
-    const sheet = workbook.addWorksheet(report.title.slice(0, 31))
+    const sheet = workbook.addWorksheet(report.title.replace(/[\\/:*?[\]]/g, '-').slice(0, 31))
     sheet.views = [{ rightToLeft: true }]
     sheet.columns = report.columns.map((c) => ({ header: c.label, key: c.key, width: 20 }))
-    sheet.addRows(report.rows)
+    for (const row of report.rows) {
+      const added = sheet.addRow(row)
+      if (row._subtotal) added.font = { bold: true }
+    }
     sheet.getRow(1).font = { bold: true }
     sheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE0E7FF' } }
 
@@ -47,7 +50,7 @@ export function buildReportHtml(report: ReportResult): string {
 
   const headHtml = report.columns.map((c) => `<th>${escape(c.label)}</th>`).join('')
   const rowsHtml = report.rows
-    .map((row) => `<tr>${report.columns.map((c) => `<td>${escape(row[c.key])}</td>`).join('')}</tr>`)
+    .map((row) => `<tr${row._subtotal ? ' class="totals"' : ''}>${report.columns.map((c) => `<td>${escape(row[c.key])}</td>`).join('')}</tr>`)
     .join('')
 
   const totalsHtml = report.totals

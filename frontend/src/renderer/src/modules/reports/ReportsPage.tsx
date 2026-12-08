@@ -127,6 +127,8 @@ function ReportBuilderTab({ warehouses }: { warehouses: Warehouse[] }): JSX.Elem
   const [partyId, setPartyId] = useState<number | null>(null)
   const [customers, setCustomers] = useState<CustomerView[]>([])
   const [vendors, setVendors] = useState<VendorView[]>([])
+  /** تقرير الموردين: فاضي = ملخص كل الموردين، ومورد محدد = فواتيره بالأصناف */
+  const [reportVendorId, setReportVendorId] = useState<number | null>(null)
   const [resultSearch, setResultSearch] = useState('')
   const [categories, setCategories] = useState<Category[]>([])
   const [categoryId, setCategoryId] = useState<number | null>(null)
@@ -137,7 +139,7 @@ function ReportBuilderTab({ warehouses }: { warehouses: Warehouse[] }): JSX.Elem
     window.api.vendors.list().then(setVendors)
   }, [])
 
-  async function runReport(type: ReportType): Promise<void> {
+  async function runReport(type: ReportType, vendorId: number | null = reportVendorId): Promise<void> {
     setSelectedType(type)
     setResultSearch('')
     if (type === 'account_statement' && !partyId) {
@@ -153,7 +155,7 @@ function ReportBuilderTab({ warehouses }: { warehouses: Warehouse[] }): JSX.Elem
         warehouseId,
         serial: type === 'sales_detailed' ? serial : undefined,
         partyType: type === 'account_statement' ? partyType : undefined,
-        partyId: type === 'account_statement' ? (partyId ?? undefined) : undefined,
+        partyId: type === 'account_statement' ? (partyId ?? undefined) : type === 'vendors_report' ? (vendorId ?? undefined) : undefined,
         categoryId: type === 'category_sales_daily' || type === 'item_sales' ? (categoryId ?? undefined) : undefined
       })
       setResult(r)
@@ -222,6 +224,25 @@ function ReportBuilderTab({ warehouses }: { warehouses: Warehouse[] }): JSX.Elem
         )}
         {selectedType === 'customer_daily_debts' && (
           <span style={{ fontSize: 12, color: 'var(--qcp-ink-faint)' }}>سيب التاريخين فاضيين = النهارده بس</span>
+        )}
+        {selectedType === 'vendors_report' && (
+          <select
+            className="qcp-select"
+            style={{ minWidth: 200 }}
+            value={reportVendorId ?? ''}
+            onChange={(e) => {
+              const id = e.target.value ? Number(e.target.value) : null
+              setReportVendorId(id)
+              runReport('vendors_report', id)
+            }}
+          >
+            <option value="">كل الموردين (ملخص)</option>
+            {vendors.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.name}
+              </option>
+            ))}
+          </select>
         )}
         {selectedType === 'account_statement' && (
           <>

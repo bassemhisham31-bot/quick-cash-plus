@@ -29,7 +29,7 @@ export function PurchaseInvoiceModal({ warehouses, defaultWarehouseId, initial, 
   const [warehouseId, setWarehouseId] = useState(defaultWarehouseId)
   const [paymentMethod, setPaymentMethod] = useState<
     'cash' | 'credit' | 'card' | 'wallet' | 'vodafone_cash' | 'instapay'
-  >('cash')
+  >('credit')
   const [paid, setPaid] = useState('0')
   const [note, setNote] = useState('')
   const [search, setSearch] = useState('')
@@ -79,6 +79,10 @@ export function PurchaseInvoiceModal({ warehouses, defaultWarehouseId, initial, 
 
   async function handleSave(): Promise<void> {
     if (!user || !lines.length) return
+    if (paymentMethod === 'credit' && vendorId === '') {
+      setError('اختار المورد — الفاتورة الآجلة بتتسجل على حسابه (أو غيّر طريقة الدفع)')
+      return
+    }
     if (paymentMethod === 'credit' && !dueDate) {
       setError('اختار تاريخ السداد المتوقع للفاتورة الآجلة')
       return

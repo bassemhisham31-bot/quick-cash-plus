@@ -450,7 +450,69 @@ async function salesSummary(filter: ReportFilter): Promise<ReportResult> {
   }
 }
 
+/** فواتير الشراء من مورد محدد: كل فاتورة بأصنافها وكمياتها وبعدها سطر إجمالي الفاتورة */
+async function vendorInvoicesReport(filter: ReportFilter, vendorId: number): Promise<ReportResult> {
+  const db = getDb()
+  const vendorRs = await db.execute({ sql: 'SELECT name FROM vendors WHERE id = ?', args: [vendorId] })
+  const vendorName = String((vendorRs.rows[0] as any)?.name ?? '')
+  const { sql: dateSql, args: dateArgs } = dateConditions(filter, 'piv.created_at', 'piv.branch_id')
+  const warehouseSql = filter.warehouseId ? 'AND piv.warehouse_id = ?' : ''
+  const rs = await db.execute({
+    sql: `SELECT piv.id AS invoiceId, piv.number, date(piv.created_at, 'localtime') AS date, piv.total AS invoiceTotal,
+                 pi.product_name AS product, pi.qty, pi.purchase_price AS unitPrice, pi.total,
+                 COALESCE((SELECT SUM(ri.qty) FROM purchase_return_items ri WHERE ri.purchase_item_id = pi.id), 0) AS returnedQty
+          FROM purchase_items pi
+          JOIN purchase_invoices piv ON piv.id = pi.purchase_invoice_id
+          WHERE piv.vendor_id = ? ${dateSql} ${warehouseSql}
+          ORDER BY piv.created_at DESC, piv.id DESC, pi.id`,
+    args: [vendorId, ...dateArgs, ...(filter.warehouseId ? [filter.warehouseId] : [])] as any
+  })
+
+  const invoices = new Map<number, any[]>()
+  for (const r of rs.rows as any[]) {
+    const list = invoices.get(Number(r.invoiceId)) ?? []
+    list.push(r)
+    invoices.set(Number(r.invoiceId), list)
+  }
+
+  const rows: Record<string, string | number>[] = []
+  let grandTotal = 0
+  for (const lines of invoices.values()) {
+    for (const l of lines) {
+      rows.push({
+        number: l.number,
+        date: l.date,
+        product: l.product,
+        qty: Number(l.qty),
+        returnedQty: Number(l.returnedQty) || '',
+        unitPrice: Number(l.unitPrice),
+        total: Number(l.total)
+      })
+    }
+    const invoiceTotal = Number(lines[0].invoiceTotal)
+    grandTotal += invoiceTotal
+    // الكميات مابتتجمعش في سطر الإجمالي لأن كل صنف بوحدة مختلفة
+    rows.push({ number: '', date: '', product: `إجمالي الفاتورة ${lines[0].number}`, qty: '', returnedQty: '', unitPrice: '', total: invoiceTotal, _subtotal: 1 })
+  }
+
+  return {
+    title: `فواتير المورد - ${vendorName}`,
+    columns: [
+      { key: 'number', label: 'رقم الفاتورة' },
+      { key: 'date', label: 'التاريخ' },
+      { key: 'product', label: 'الصنف' },
+      { key: 'qty', label: 'الكمية', align: 'end', format: 'number' },
+      { key: 'returnedQty', label: 'المرتجع', align: 'end', format: 'number' },
+      { key: 'unitPrice', label: 'سعر الشراء', align: 'end', format: 'currency' },
+      { key: 'total', label: 'الإجمالي', align: 'end', format: 'currency' }
+    ],
+    rows,
+    totals: { total: grandTotal }
+  }
+}
+
 async function vendorsReport(filter: ReportFilter): Promise<ReportResult> {
+  if (filter.partyId) return vendorInvoicesReport(filter, filter.partyId)
   const db = getDb()
   const { sql: dateSql, args: dateArgs } = dateConditions(filter, 'pi.created_at', 'pi.branch_id')
   const rs = await db.execute({
