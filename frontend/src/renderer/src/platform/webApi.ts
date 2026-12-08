@@ -17,6 +17,7 @@ import type {
   HeldInvoice,
   HeldInvoiceInput,
   DirectReturnInput,
+  DirectPurchaseReturnInput,
   DirectReturnResult,
   StatementFilter,
   StatementLinkInfo,
@@ -929,7 +930,9 @@ const api = {
     returnLines: (purchaseId: number, lines: ReturnPurchaseLineInput[], userId: number): Promise<ReturnResult> =>
       invoke('purchases:returnLines', purchaseId, lines, userId),
     listReturns: (filter?: { from?: string; to?: string }): Promise<PurchaseReturnListRow[]> =>
-      invoke('purchases:listReturns', filter)
+      invoke('purchases:listReturns', filter),
+    createDirectReturn: (input: DirectPurchaseReturnInput, userId: number): Promise<DirectReturnResult> =>
+      invoke('returns:createDirectPurchase', input, userId)
   },
   stockPermits: {
     create: (input: StockPermitInput, userId: number): Promise<StockPermitResult> =>

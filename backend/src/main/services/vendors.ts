@@ -137,6 +137,24 @@ export async function getVendorStatement(vendorId: number, filter: StatementFilt
     })
   }
 
+  // مرتجع بدون فاتورة: بينقص اللي علينا (ومعاه أصنافه في البيان)
+  const directRs = await db.execute({
+    sql: `SELECT r.id, r.number, r.amount, r.created_at AS createdAt,
+                 (SELECT GROUP_CONCAT(i.product_name || ' × ' || printf('%.15g', i.qty), '، ') FROM direct_purchase_return_items i WHERE i.return_id = r.id) AS items
+          FROM direct_purchase_returns r WHERE r.vendor_id = ?`,
+    args: [vendorId]
+  })
+  for (const r of directRs.rows as any[]) {
+    all.push({
+      type: 'return',
+      id: 3_000_000 + Number(r.id),
+      date: r.createdAt,
+      description: `مرتجع بدون فاتورة ${r.number}${r.items ? ` — ${r.items}` : ''}`,
+      debit: 0,
+      credit: Number(r.amount)
+    })
+  }
+
   const paymentsRs = await db.execute({
     sql: `SELECT p.id, p.amount, p.method, p.note, p.created_at AS createdAt, pi.number AS invoiceNumber
           FROM payments p

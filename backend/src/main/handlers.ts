@@ -261,8 +261,9 @@ import {
 import { getRecipe, setRecipe } from './services/recipes'
 import { printKitchenTicket, printHeldInvoice, printVoucher, printEventBooking, printDirectReturn, buildCustomerStatementHtml } from './services/print'
 import { createDirectReturn } from './services/directReturns'
+import { createDirectPurchaseReturn } from './services/directPurchaseReturns'
 import { getCustomerLedger } from './services/customers'
-import type { DirectReturnInput, StatementFilter } from '../shared/types'
+import type { DirectPurchaseReturnInput, DirectReturnInput, StatementFilter } from '../shared/types'
 import {
   addBookingPayment,
   deletePackage,
@@ -421,6 +422,7 @@ export function buildHandlerMap(): Record<string, ChannelHandler> {
       if (result.ok && result.returnId) notifyDirectReturnByWhatsApp(result.returnId).catch(() => {})
       return result
     },
+    'returns:createDirectPurchase': (input: DirectPurchaseReturnInput, userId: number) => createDirectPurchaseReturn(input, userId),
     'print:directReturn': (id: number, preview?: boolean) => printDirectReturn(id, preview === true),
 
     'cash:getOpenSession': () => getOpenSession(),

@@ -5,6 +5,8 @@ import { localIsoDate } from '../../lib/dates'
 import { InvoiceDetailModal } from '../invoices/InvoiceDetailModal'
 import { PurchaseReturnModal } from './PurchaseReturnModal'
 import { DirectReturnModal } from './DirectReturnModal'
+import { DirectPurchaseReturnModal } from './DirectPurchaseReturnModal'
+import { alertDialog } from '../../components/ConfirmDialogHost'
 import type {
   InvoiceListItem,
   InvoiceView,
@@ -36,6 +38,7 @@ export function ReturnsPage(): JSX.Element {
 
   const [pickingInvoice, setPickingInvoice] = useState(false)
   const [directReturnOpen, setDirectReturnOpen] = useState(false)
+  const [directPurchaseOpen, setDirectPurchaseOpen] = useState(false)
   const [invoiceSearch, setInvoiceSearch] = useState('')
   const [invoiceMatches, setInvoiceMatches] = useState<InvoiceListItem[]>([])
   const [openInvoice, setOpenInvoice] = useState<InvoiceView | null>(null)
@@ -109,9 +112,14 @@ export function ReturnsPage(): JSX.Element {
             </button>
           </div>
         ) : (
-          <button type="button" className="qcp-btn qcp-btn-primary" onClick={() => setPickingPurchase(true)}>
-            + تسجيل مرتجع مشتريات جديد
-          </button>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" className="qcp-btn qcp-btn-secondary" onClick={() => setDirectPurchaseOpen(true)}>
+              ↩️ مرتجع بدون فاتورة
+            </button>
+            <button type="button" className="qcp-btn qcp-btn-primary" onClick={() => setPickingPurchase(true)}>
+              + تسجيل مرتجع مشتريات جديد
+            </button>
+          </div>
         )}
       </div>
 
@@ -221,7 +229,13 @@ export function ReturnsPage(): JSX.Element {
                     <button
                       type="button"
                       className="qcp-btn qcp-btn-secondary"
-                      onClick={() => openPurchaseInvoice(r.purchaseInvoiceId)}
+                      onClick={() =>
+                        r.directReturnId
+                          ? alertDialog(
+                              [`${r.invoiceNumber} — ${r.vendorName}`, ...(r.lines ?? []).map((l) => `${l.productName}: ${l.qty} × ${currency(l.unitPrice)} = ${currency(l.amount)}`)].join('\n')
+                            )
+                          : openPurchaseInvoice(r.purchaseInvoiceId)
+                      }
                     >
                       تفاصيل
                     </button>
@@ -310,6 +324,7 @@ export function ReturnsPage(): JSX.Element {
       )}
 
       {directReturnOpen && <DirectReturnModal onClose={() => setDirectReturnOpen(false)} onSaved={refresh} />}
+      {directPurchaseOpen && <DirectPurchaseReturnModal onClose={() => setDirectPurchaseOpen(false)} onSaved={refresh} />}
 
       {openInvoice && (
         <InvoiceDetailModal

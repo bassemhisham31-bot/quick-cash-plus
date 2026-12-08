@@ -271,6 +271,20 @@ export async function buildLedger(): Promise<LedgerEntry[]> {
     })
   }
 
+  const directPurchaseReturns = await db.execute(
+    `SELECT r.number, r.created_at, r.amount, r.branch_id, v.name AS vendorName
+     FROM direct_purchase_returns r LEFT JOIN vendors v ON v.id = r.vendor_id`
+  )
+  for (const r of directPurchaseReturns.rows as any[]) {
+    entries.push({ branchId: branchOf(r),
+      date: r.created_at,
+      ref: r.number,
+      description: `مرتجع مشتريات بدون فاتورة — ${r.vendorName ?? ''}`.trim(),
+      source: 'مرتجع مشتريات',
+      lines: balanced([L('ap', Number(r.amount), 0, r.vendorName ?? ''), L('inventory', 0, Number(r.amount))], 'inventory', R)
+    })
+  }
+
   // ---------- تحصيل وسداد ----------
   const payments = await db.execute(
     `SELECT p.id, p.party_type, p.amount, p.method, p.treasury_id, p.branch_id, p.created_at, COALESCE(c.name, v.name, '') AS partyName

@@ -8,6 +8,7 @@ import { adjustProductStock, createProduct, deleteProduct, getStockByWarehouse, 
 import { openDay } from '../src/main/services/cashSession'
 import { checkout } from '../src/main/services/pos'
 import { createDirectReturn } from '../src/main/services/directReturns'
+import { createPurchaseInvoice } from '../src/main/services/purchases'
 import { deleteInvoice, restoreInvoice } from '../src/main/services/invoices'
 import { runReport } from '../src/main/services/reports'
 import { getPosUiSettings, updatePosUiSettings } from '../src/main/services/settings'
@@ -116,6 +117,21 @@ async function main(): Promise<void> {
   assert(row('جركن 18').soldQty === 2 && row('جركن 18').returnedQty === 1 && row('جركن 18').netQty === 1 && near(row('جركن 18').netKg, 18) && near(row('جركن 18').amount, 1250), 'جركن 18: بيع 2 − مرتجع 1')
   assert(row('جركن 17').netQty === 1 && near(row('جركن 17').netKg, 17), 'جركن 17: 1')
   assert(near(row('إجمالي زيت أولين').netKg, 40) && near(Number(rep.totals!.netKg), 40), 'الإجمالي 18 + 17 + 5 = 40 كيلو')
+
+  console.log('\n5) أول حركة على مربوط مالوش سطر رصيد في المخزن (إصلاح 090)')
+  const dropRow = () => getDb().execute({ sql: 'DELETE FROM stock WHERE product_id = ?', args: [j18.id] })
+  const rows = async (): Promise<number> => Number(await scalar('SELECT COUNT(*) AS v FROM stock WHERE product_id = ?', [j18.id]))
+  await dropRow()
+  const first = await checkout(sale({ warehouseId, lines: [line(j18, 2, 1250)], paid: 2500 }), adminId)
+  assert(first.ok === true && near(await qty(main1.id), 924) && near(await qty(j18.id), 0) && (await rows()) === 1, 'أول بيع خصم 36 من الرئيسي (960 → 924)')
+  await checkout(sale({ warehouseId, lines: [line(j18, 1, 1250)], paid: 1250 }), adminId)
+  assert(near(await qty(main1.id), 906) && near(await qty(j18.id), 0), 'تاني بيع خصم 18 مرة واحدة بس')
+  await dropRow()
+  await createDirectReturn({ customerId: null, warehouseId, refundMethod: 'cash', lines: [{ productId: j18.id, qty: 1, unitPrice: 1250 }] } as any, adminId)
+  assert(near(await qty(main1.id), 924) && near(await qty(j18.id), 0), 'أول مرتجع رجّع 18 للرئيسي')
+  await dropRow()
+  const bought = await createPurchaseInvoice({ vendorId: null, warehouseId, lines: [{ productId: j18.id, name: j18.name, barcode: '', qty: 3, purchasePrice: 1080 }], paymentMethod: 'cash', paid: 3240, note: '', dueDate: null } as any, adminId)
+  assert(bought.ok === true && near(await qty(main1.id), 978) && near(await qty(j18.id), 0), 'أول شراء زوّد 54 على الرئيسي')
 
   console.log(`\nنجح ${passed} / فشل ${failed}`)
   process.exit(failed ? 1 : 0)

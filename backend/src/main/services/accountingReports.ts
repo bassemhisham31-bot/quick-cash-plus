@@ -222,12 +222,21 @@ export async function runAccountingReport(type: AccountingReportType, f: Account
               LEFT JOIN users u ON u.id = r.user_id WHERE ${dateCond('r.created_at', f, args, 'r.branch_id')} ORDER BY r.id`,
         args: args as any
       })
-      const rows = (rs.rows as any[]).map((r) => ({
+      const directArgs: unknown[] = []
+      const direct = await db.execute({
+        sql: `SELECT r.created_at, 'direct' AS type, r.amount, r.number, v.name AS vendorName, u.full_name AS userName, COALESCE(br.name, '') AS branchName
+              FROM direct_purchase_returns r LEFT JOIN vendors v ON v.id = r.vendor_id
+              LEFT JOIN branches br ON br.id = r.branch_id
+              LEFT JOIN users u ON u.id = r.user_id WHERE ${dateCond('r.created_at', f, directArgs, 'r.branch_id')} ORDER BY r.id`,
+        args: directArgs as any
+      })
+      const all = [...(rs.rows as any[]), ...(direct.rows as any[])].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
+      const rows = all.map((r) => ({
         branch: r.branchName,
         date: r.created_at,
         number: r.number,
         vendor: r.vendorName ?? '',
-        kind: r.type === 'full' ? 'كلي' : 'جزئي',
+        kind: r.type === 'direct' ? 'بدون فاتورة' : r.type === 'full' ? 'كلي' : 'جزئي',
         user: r.userName ?? '',
         amount: n(r.amount)
       }))
@@ -236,7 +245,7 @@ export async function runAccountingReport(type: AccountingReportType, f: Account
         columns: [
           ...(withBranchColumn() ? [BRANCH_COLUMN] : []),
           { key: 'date', label: 'التاريخ' },
-          { key: 'number', label: 'رقم فاتورة الشراء' },
+          { key: 'number', label: 'رقم الفاتورة / المرتجع' },
           { key: 'vendor', label: 'المورد' },
           { key: 'kind', label: 'النوع' },
           { key: 'user', label: 'المستخدم' },

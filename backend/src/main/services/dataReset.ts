@@ -77,6 +77,8 @@ export async function resetVendors(userId: number): Promise<DataResetResult> {
     await tx.execute('UPDATE purchase_invoices SET vendor_id = NULL')
     await tx.execute('UPDATE customers SET linked_vendor_id = NULL WHERE linked_vendor_id IS NOT NULL')
     await tx.execute("DELETE FROM payments WHERE party_type = 'vendor'")
+    await tx.execute('DELETE FROM direct_purchase_return_items')
+    await tx.execute('DELETE FROM direct_purchase_returns')
     await tx.execute('DELETE FROM party_settlements')
     await tx.execute('DELETE FROM vendors')
   })
@@ -121,6 +123,8 @@ export async function factoryReset(userId: number): Promise<DataResetResult> {
     await tx.execute('UPDATE purchase_invoices SET vendor_id = NULL')
     await tx.execute('DELETE FROM party_settlements')
     await tx.execute("DELETE FROM payments")
+    await tx.execute('DELETE FROM direct_purchase_return_items')
+    await tx.execute('DELETE FROM direct_purchase_returns')
     await tx.execute('DELETE FROM vendors')
 
     // عملاء

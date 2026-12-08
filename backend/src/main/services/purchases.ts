@@ -318,7 +318,7 @@ export async function listPurchaseReturns(filter: { from?: string; to?: string }
     args
   })
 
-  return rs.rows.map((r: any) => ({
+  const rows: PurchaseReturnListRow[] = rs.rows.map((r: any) => ({
     id: Number(r.id),
     purchaseInvoiceId: Number(r.purchaseInvoiceId),
     invoiceNumber: r.invoiceNumber,
@@ -328,4 +328,41 @@ export async function listPurchaseReturns(filter: { from?: string; to?: string }
     createdAt: r.createdAt,
     branchName: r.branchName
   }))
+
+  // مرتجعات بدون فاتورة — نفس الفلاتر على جدولها
+  const direct = await db.execute({
+    sql: `SELECT pr.id, pr.number, pr.amount, pr.note, pr.created_at AS createdAt,
+                 COALESCE(v.name, 'مورد غير محدد') AS vendorName, COALESCE(br.name, '') AS branchName
+          FROM direct_purchase_returns pr
+          LEFT JOIN branches br ON br.id = pr.branch_id
+          LEFT JOIN vendors v ON v.id = pr.vendor_id
+          ${where}
+          ORDER BY pr.id DESC`,
+    args: args as any
+  })
+  const items = await db.execute({
+    sql: `SELECT i.return_id AS returnId, i.product_name AS productName, i.qty, i.unit_price AS unitPrice, i.amount
+          FROM direct_purchase_return_items i JOIN direct_purchase_returns pr ON pr.id = i.return_id
+          ${where}
+          ORDER BY i.id`,
+    args: args as any
+  })
+  for (const r of direct.rows as any[]) {
+    rows.push({
+      // سالب عشان مايتصادمش مع أرقام مرتجعات الفواتير في مفاتيح القائمة
+      id: -Number(r.id),
+      directReturnId: Number(r.id),
+      purchaseInvoiceId: 0,
+      invoiceNumber: r.number,
+      vendorName: r.vendorName,
+      reasonNote: r.note ?? null,
+      amount: Number(r.amount),
+      createdAt: r.createdAt,
+      branchName: r.branchName,
+      lines: (items.rows as any[])
+        .filter((i) => Number(i.returnId) === Number(r.id))
+        .map((i) => ({ productName: i.productName, qty: Number(i.qty), unitPrice: Number(i.unitPrice), amount: Number(i.amount) }))
+    })
+  }
+  return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 }

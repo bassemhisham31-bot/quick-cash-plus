@@ -88,6 +88,8 @@ import { migration085VendorTypeCreditLimit } from './migrations/085_vendor_type_
 import { migration086VendorOnlyTreasury } from './migrations/086_vendor_only_treasury'
 import { migration087ReceiptInkCustomerDelete } from './migrations/087_receipt_ink_customer_delete'
 import { migration088ProductStockSource } from './migrations/088_product_stock_source'
+import { migration089DirectPurchaseReturns } from './migrations/089_direct_purchase_returns'
+import { migration090StockSourceFirstRow } from './migrations/090_stock_source_first_row'
 import { seedDatabase } from './seed'
 
 let db: Client | null = null
@@ -233,7 +235,9 @@ const MIGRATIONS: Array<{ name: string; sql: string }> = [
   { name: '085_vendor_type_credit_limit', sql: migration085VendorTypeCreditLimit },
   { name: '086_vendor_only_treasury', sql: migration086VendorOnlyTreasury },
   { name: '087_receipt_ink_customer_delete', sql: migration087ReceiptInkCustomerDelete },
-  { name: '088_product_stock_source', sql: migration088ProductStockSource }
+  { name: '088_product_stock_source', sql: migration088ProductStockSource },
+  { name: '089_direct_purchase_returns', sql: migration089DirectPurchaseReturns },
+  { name: '090_stock_source_first_row', sql: migration090StockSourceFirstRow }
 ]
 
 async function runMigrations(client: Client): Promise<void> {

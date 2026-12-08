@@ -56,6 +56,7 @@ export const MUTATING_CHANNELS = new Set<string>([
   'invoices:update',
   'invoices:returnLines',
   'returns:createDirect',
+  'returns:createDirectPurchase',
   'print:directReturn',
   'cash:openDay',
   'cash:closeDay',

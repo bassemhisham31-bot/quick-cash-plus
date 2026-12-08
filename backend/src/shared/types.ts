@@ -282,6 +282,9 @@ export interface PurchaseReturnListRow {
   /** اسم الفرع (لما ميزة الفروع تكون مفعّلة) */
   branchName?: string
   id: number
+  /** مرتجع بدون فاتورة: رقم المرتجع المباشر (purchaseInvoiceId = 0 في الحالة دي) وأصنافه */
+  directReturnId?: number
+  lines?: { productName: string; qty: number; unitPrice: number; amount: number }[]
   purchaseInvoiceId: number
   invoiceNumber: string
   vendorName: string
@@ -921,6 +924,14 @@ export interface DirectReturnInput {
   warehouseId: number
   /** cash = رد نقدي من الخزينة، credit = خصم من رصيد العميل (لازم عميل مسجّل) */
   refundMethod: 'cash' | 'credit'
+  note?: string
+  lines: DirectReturnLineInput[]
+}
+
+/** مرتجع مشتريات بدون فاتورة — بيتخصم من حساب المورد ويقلل المخزون */
+export interface DirectPurchaseReturnInput {
+  vendorId: number
+  warehouseId: number
   note?: string
   lines: DirectReturnLineInput[]
 }
