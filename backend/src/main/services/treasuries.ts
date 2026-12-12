@@ -673,7 +673,8 @@ export async function computeShiftTreasuryBalances(
   sessionId?: number | null
 ): Promise<ShiftTreasuryBalance[]> {
   const all = await loadTreasuryRows(false)
-  const scoped = branchesEnabled() && branchId != null ? all.filter((t) => t.branchId === branchId) : all
+  // خزائن سداد الموردين بس (زي الخصومات) مش بتظهر هنا
+  const scoped = (branchesEnabled() && branchId != null ? all.filter((t) => t.branchId === branchId) : all).filter((t) => !t.vendorOnly)
   const movements = await collectMovements(all)
   const ownDiffRef = sessionId != null ? `S-${sessionId}` : null
   return scoped.map((t) => {
