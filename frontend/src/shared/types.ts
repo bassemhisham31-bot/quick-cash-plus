@@ -1613,6 +1613,16 @@ export interface NetworkStatus {
   serverError: string | null
 }
 
+/** رصيد خزينة خلال الوردية: وقت الفتح + حركة الوردية = الرصيد */
+export interface ShiftTreasuryBalance {
+  id: number
+  name: string
+  kind: string
+  openingAtShift: number
+  movement: number
+  balance: number
+}
+
 export interface CashSessionSummary {
   sessionId: number
   openedAt: string
@@ -1628,6 +1638,8 @@ export interface CashSessionSummary {
   expectedCash: number
   /** كل حركات الخزينة المختارة من فتح الوردية مجمّعة بنوعها (+ داخل / − خارج) — الافتتاحي + مجموعها = expectedCash بالظبط */
   lines: CashSessionLine[]
+  /** أرصدة كل الخزائن خلال الوردية (الرصيد الحالي) */
+  treasuryBalances: ShiftTreasuryBalance[]
 }
 
 export interface CashSessionLine {
@@ -1667,6 +1679,8 @@ export interface ShiftSummaryReport {
   expectedCash: number | null
   actualCash: number | null
   cashDifference: number | null
+  /** أرصدة كل الخزائن خلال الوردية (وقت الإقفال لو مقفولة، أو الحالية) */
+  treasuryBalances: ShiftTreasuryBalance[]
 }
 
 export const PERMISSIONS = [

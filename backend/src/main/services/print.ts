@@ -1192,6 +1192,7 @@ export function buildThermalShiftSummaryHtml(
     ${report.totalReturns > 0 ? row(`مرتجعات (${report.returnCount})`, shiftNum.format(report.totalReturns)) : ''}
     ${report.totalTips > 0 ? row('إكراميات', shiftNum.format(report.totalTips)) : ''}
     ${row('عدد الفواتير', String(report.invoiceCount))}
+    ${thermalTreasuryBalancesHtml(report)}
     <div class="sign">استلمت انا: ........................................</div>
     <div class="sign">من الكاشير: ........................................</div>
     <div class="foot">
@@ -1202,6 +1203,30 @@ export function buildThermalShiftSummaryHtml(
   </div>
 </body>
 </html>`
+}
+
+/** أرصدة كل الخزائن في ورقة الإقفال الحرارية (أرقام إنجليزي، سطر لكل خزينة) */
+function thermalTreasuryBalancesHtml(report: ShiftSummaryReport): string {
+  const list = report.treasuryBalances ?? []
+  if (!list.length) return ''
+  return `<div class="line"></div><div class="meta" style="text-align:center">أرصدة الخزائن${report.closedAt ? ' عند الإقفال' : ''}</div>${list
+    .map(
+      (t) =>
+        `<div class="r"><span class="v" dir="ltr">${shiftNum.format(t.balance)}</span><span class="l">${escapeHtml(t.name)}</span></div>`
+    )
+    .join('')}`
+}
+
+function formalTreasuryBalancesHtml(report: ShiftSummaryReport): string {
+  const list = report.treasuryBalances ?? []
+  if (!list.length) return ''
+  const rows = list
+    .map(
+      (t) =>
+        `<tr><td class="n">${escapeHtml(t.name)}</td><td class="q">${currency.format(t.openingAtShift)}</td><td class="q">${currency.format(t.movement)}</td><td class="t">${currency.format(t.balance)}</td></tr>`
+    )
+    .join('')
+  return `<h3 class="items-title">أرصدة الخزائن خلال الوردية</h3><table class="items-sold"><thead><tr><th class="n">الخزينة</th><th class="q">رصيد أول الوردية</th><th class="q">حركة الوردية</th><th class="t">الرصيد${report.closedAt ? ' عند الإقفال' : ''}</th></tr></thead><tbody>${rows}</tbody></table>`
 }
 
 function buildFormalShiftSummaryHtml(
@@ -1292,6 +1317,7 @@ function buildFormalShiftSummaryHtml(
       </div>
     </div>
   </div>
+  ${formalTreasuryBalancesHtml(report)}
   ${detailed ? `<h3 class="items-title">مبيعات الوردية تفصيلي (إجمالي الأصناف)</h3>${shiftItemsTableHtml(report)}` : ''}
 </body>
 </html>`

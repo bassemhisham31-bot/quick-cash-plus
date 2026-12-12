@@ -5,6 +5,7 @@ import { utcToLocal } from './timezone'
 import type {
   CashDifferenceRow,
   ReportResult,
+  ShiftTreasuryBalance,
   Treasury,
   TreasuryInput,
   TreasuryKind,
@@ -659,6 +660,42 @@ export async function computeExpectedCashDetails(
   const lines = [...byKind.values()].map((l) => ({ ...l, amount: Math.round(l.amount * 100) / 100 })).filter((l) => l.amount !== 0)
   const net = relevant.reduce((s, m) => s + m.inAmount - m.outAmount, 0)
   return { expected: Math.round((openingBalance + net) * 100) / 100, lines }
+}
+
+/**
+ * أرصدة كل الخزائن النشطة (فرع الوردية) خلال الوردية: الرصيد وقت الفتح + حركة الوردية = الرصيد (الحالي لو الوردية مفتوحة، أو وقت الإقفال).
+ * فرق جرد الوردية نفسها بيتحسب في الرصيد النهائي بعد الإقفال.
+ */
+export async function computeShiftTreasuryBalances(
+  openedAt: string,
+  closedAt: string | null,
+  branchId: number | null,
+  sessionId?: number | null
+): Promise<ShiftTreasuryBalance[]> {
+  const all = await loadTreasuryRows(false)
+  const scoped = branchesEnabled() && branchId != null ? all.filter((t) => t.branchId === branchId) : all
+  const movements = await collectMovements(all)
+  const ownDiffRef = sessionId != null ? `S-${sessionId}` : null
+  return scoped.map((t) => {
+    let before = 0
+    let during = 0
+    for (const m of movements) {
+      if (m.treasuryId !== t.id) continue
+      const net = m.inAmount - m.outAmount
+      if (m.ts < openedAt) before += net
+      else if (closedAt == null || m.ts <= closedAt || (ownDiffRef != null && m.ref === ownDiffRef && m.kind.includes('خزينة'))) during += net
+    }
+    const r2 = (n: number): number => Math.round(n * 100) / 100
+    const openingAtShift = r2(t.openingBalance + before)
+    return {
+      id: t.id,
+      name: t.name,
+      kind: t.kind,
+      openingAtShift,
+      movement: r2(during),
+      balance: r2(openingAtShift + during)
+    }
+  })
 }
 
 /* ------------------------------- كشف حركة خزينة ------------------------------- */

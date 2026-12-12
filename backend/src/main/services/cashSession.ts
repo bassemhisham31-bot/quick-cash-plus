@@ -1,6 +1,6 @@
 import { getDb } from '../db'
 import { assertBranchAccess, branchesEnabled, branchFilter, currentBranchId, requireBranchId } from './branchScope'
-import { assertNotVendorOnly, computeExpectedCash, computeExpectedCashDetails, loadTreasuryRows, recordCashDifference, resolveTreasury } from './treasuries'
+import { assertNotVendorOnly, computeExpectedCash, computeExpectedCashDetails, computeShiftTreasuryBalances, loadTreasuryRows, recordCashDifference, resolveTreasury } from './treasuries'
 import { getSessionEventTotals } from './events'
 import { SALE_PAY_LINES_SQL } from './salePayments'
 import type { CashSessionSummary, ExpenseMethod, PaymentMethod, ShiftListRow, ShiftSummaryReport } from '../../shared/types'
@@ -131,7 +131,8 @@ export async function getCurrentSessionSummary(treasuryId?: number | null): Prom
     eventPayments,
     eventCashPayments,
     expectedCash: details.expected,
-    lines: details.lines
+    lines: details.lines,
+    treasuryBalances: await computeShiftTreasuryBalances(session.openedAt, null, session.branchId, session.id)
   }
 }
 
@@ -328,6 +329,7 @@ export async function getShiftSummaryReport(sessionId: number): Promise<ShiftSum
     cashDifference:
       session.actualCash != null && session.expectedCash != null
         ? Number(session.actualCash) - Number(session.expectedCash)
-        : null
+        : null,
+    treasuryBalances: await computeShiftTreasuryBalances(session.openedAt, session.closedAt ?? null, Number(session.branchId) || 1, sessionId)
   }
 }

@@ -10,6 +10,7 @@ import type {
   PaymentMethod,
   PaymentMethodBreakdownItem,
   ShiftSummaryReport,
+  ShiftTreasuryBalance,
   TopProductItem
 } from '../../../../shared/types'
 
@@ -239,6 +240,38 @@ export function DashboardPage(): JSX.Element {
   )
 }
 
+function TreasuryBalancesTable({ rows, title, highlightId }: { rows: ShiftTreasuryBalance[]; title: string; highlightId?: number | null }): JSX.Element | null {
+  if (!rows || rows.length === 0) return null
+  return (
+    <div style={{ marginBottom: 16 }}>
+      <div style={{ fontWeight: 800, fontSize: 14, marginBottom: 6 }}>🗄️ {title}</div>
+      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+        <thead>
+          <tr style={{ color: 'var(--qcp-ink-faint)', fontSize: 12 }}>
+            <th style={{ textAlign: 'start', padding: '3px 0' }}>الخزينة</th>
+            <th style={{ textAlign: 'end' }}>أول الوردية</th>
+            <th style={{ textAlign: 'end' }}>حركة الوردية</th>
+            <th style={{ textAlign: 'end' }}>الرصيد</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id} style={{ borderTop: '1px dashed var(--qcp-border)', fontWeight: r.id === highlightId ? 800 : undefined }}>
+              <td style={{ padding: '4px 0' }}>{r.name}</td>
+              <td style={{ textAlign: 'end' }}>{currency(r.openingAtShift)}</td>
+              <td style={{ textAlign: 'end', color: r.movement < 0 ? 'var(--qcp-critical)' : undefined }}>
+                {r.movement < 0 ? '-' : r.movement > 0 ? '+' : ''}
+                {currency(Math.abs(r.movement))}
+              </td>
+              <td style={{ textAlign: 'end', fontWeight: 800 }}>{currency(r.balance)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 function CloseDayModal({ onClose, onClosed }: { onClose: () => void; onClosed: () => void }): JSX.Element {
   const { t } = useTranslation()
   const user = useAppStore((s) => s.user)
@@ -366,6 +399,8 @@ function CloseDayModal({ onClose, onClosed }: { onClose: () => void; onClosed: (
             </div>
           </div>
 
+          <TreasuryBalancesTable rows={closedReport.treasuryBalances} title="أرصدة الخزائن عند الإقفال" highlightId={treasuryId} />
+
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12, fontSize: 14, cursor: 'pointer' }}>
             <input type="checkbox" checked={printDetailed} onChange={(e) => setPrintDetailed(e.target.checked)} />
             طباعة مبيعات الوردية تفصيلي (إجمالي الأصناف — {closedReport.itemsSold?.length ?? 0} صنف)
@@ -433,6 +468,8 @@ function CloseDayModal({ onClose, onClosed }: { onClose: () => void; onClosed: (
                 <span>{currency(summary.expectedCash)}</span>
               </div>
             </div>
+
+            <TreasuryBalancesTable rows={summary.treasuryBalances} title="أرصدة كل الخزائن خلال الوردية" highlightId={treasuryId} />
 
             <div className="qcp-field">
               <label>{t('dashboard.actualCash')}</label>

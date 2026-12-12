@@ -126,6 +126,14 @@ async function main(): Promise<void> {
   const after = await getDashboardSummary()
   assert(after.dayIsOpen === false && Number.isFinite(after.todaySales), 'من غير وردية مفتوحة اللوحة بترجع لتاريخ النهاردة من غير خطأ')
 
+  console.log('\n6) أرصدة كل الخزائن خلال الوردية تظهر مع الإقفال')
+  const tb = closed.treasuryBalances
+  assert(Array.isArray(tb) && tb.length >= 1, `التقرير فيه أرصدة الخزائن (${tb?.length})`)
+  const cashT = tb.find((t) => near(t.movement, summary.expectedCash - 100)) ?? null
+  assert(cashT != null && near(cashT.balance, 615), 'حركة الخزينة النقدية في الوردية = المتوقع − افتتاحي الدرج (100) = 615، ورصيدها 615')
+  assert(tb.every((t) => near(t.openingAtShift + t.movement, t.balance)), 'لكل خزينة: أول الوردية + الحركة = الرصيد')
+  assert(summary.treasuryBalances.length === tb.length, 'نفس عدد الخزائن في شاشة الإقفال وفي التقرير')
+
   console.log(`\nالنتيجة: ${passed} نجح / ${failed} فشل`)
   process.exit(failed ? 1 : 0)
 }
