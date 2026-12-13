@@ -126,7 +126,38 @@ export async function restoreBackup(filePath: string): Promise<BackupResult> {
 }
 
 let scheduledTimer: ReturnType<typeof setInterval> | null = null
+let backupRunning = false
 
+/** كل قد إيه نفحص لو النسخة الاحتياطية مستحقة (ملّي ثانية) */
+const BACKUP_CHECK_MS = 15 * 60 * 1000
+
+/** آخر نسخة بتتسجل في SQLite بتوقيت UTC بصيغة "YYYY-MM-DD HH:MM:SS" — مستحقة لو مفيش نسخة أو عدّى عليها فترة النسخ */
+export function isBackupDue(lastBackupAt: string | null | undefined, frequencyHours: number, now: number = Date.now()): boolean {
+  const last = lastBackupAt ? Date.parse(String(lastBackupAt).replace(' ', 'T') + 'Z') : NaN
+  if (Number.isNaN(last)) return true
+  return now - last >= frequencyHours * 3600 * 1000
+}
+
+async function runBackupIfDue(): Promise<void> {
+  if (backupRunning) return
+  backupRunning = true
+  try {
+    // الإعدادات بتتقرا في كل فحص — تغيير الفترة أو إيقاف النسخ من الإعدادات بيسري من غير إعادة تشغيل
+    const settings = await getBackupSettings()
+    if (!settings.autoBackupEnabled) return
+    if (isBackupDue(settings.lastBackupAt, settings.frequencyHours)) await runLocalBackup()
+  } catch {
+    // فحص الجدولة ما يوقّعش السيرفر — هيتكرر في الفحص الجاي
+  } finally {
+    backupRunning = false
+  }
+}
+
+/**
+ * النسخ التلقائي: فحص كل ربع ساعة بيعمل نسخة لو آخر نسخة أقدم من الفترة المحددة.
+ * قبل كده كان setInterval لوحده بالفترة كلها (24 ساعة) — والسيرفر بيتعاد تشغيله كل يوم (تحديثات الأمان) فالمؤقت كان
+ * بيتصفّر ومايوصلش لميعاده، والنسخة اللي بعد التشغيل كانت بتتعمل بس لو عدّت 24 ساعة بالظبط، فالنسخ اليومية كانت بتتعمل كل ~48 ساعة.
+ */
 export async function scheduleAutoBackup(): Promise<void> {
   if (scheduledTimer) {
     clearInterval(scheduledTimer)
@@ -135,16 +166,13 @@ export async function scheduleAutoBackup(): Promise<void> {
   const settings = await getBackupSettings()
   if (!settings.autoBackupEnabled) return
 
-  const intervalMs = settings.frequencyHours * 3600 * 1000
   scheduledTimer = setInterval(() => {
-    runLocalBackup()
-  }, intervalMs)
+    void runBackupIfDue()
+  }, BACKUP_CHECK_MS)
+  scheduledTimer.unref?.()
 
-  // السيرفر بيتعاد تشغيله مع كل تحديث، فالمؤقت لوحده ممكن مايوصلش لميعاده أبدًا — لو آخر نسخة أقدم من الفترة نعمل نسخة بعد دقيقة من الإقلاع
-  const last = settings.lastBackupAt ? Date.parse(settings.lastBackupAt.replace(' ', 'T') + 'Z') : NaN
-  if (Number.isNaN(last) || Date.now() - last >= intervalMs) {
-    setTimeout(() => {
-      runLocalBackup()
-    }, 60_000)
-  }
+  // فحص أول بعد دقيقة من التشغيل (لو النسخة متأخرة بسبب إعادة التشغيل)
+  setTimeout(() => {
+    void runBackupIfDue()
+  }, 60_000).unref?.()
 }
