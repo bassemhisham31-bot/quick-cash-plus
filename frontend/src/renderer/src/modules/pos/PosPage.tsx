@@ -1,7 +1,7 @@
 import { FormEvent, KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAppStore } from '../../store/appStore'
-import { hasPermission, isViewLicensed } from '../../lib/permissions'
+import { hasPermission, isViewAllowed, isViewLicensed } from '../../lib/permissions'
 import { formatCurrency as currency } from '../../lib/currency'
 import { playSound } from '../../lib/sounds'
 import { colorFor } from '../restaurant/restaurantUi'
@@ -143,6 +143,8 @@ export function PosPage({ outlet = false }: { outlet?: boolean } = {}): JSX.Elem
   const cacheKey = outlet ? OUTLET_CACHE_KEY : POS_CACHE_KEY
   const user = useAppStore((s) => s.user)
   const disabledFeatures = useAppStore((s) => s.disabledFeatures)
+  const setView = useAppStore((s) => s.setView)
+  const outletAllowed = isViewAllowed(user, 'outlet', disabledFeatures)
 
   const [cached] = useState(() => readPosCache(cacheKey))
   const [products, setProducts] = useState<Product[]>(cached?.products ?? [])
@@ -1290,9 +1292,21 @@ export function PosPage({ outlet = false }: { outlet?: boolean } = {}): JSX.Elem
                 ✚ {t('posUi.tempItemButton')}
               </button>
             )}
-            <button type="button" className="pos-tool-btn" disabled={openingDrawer} onClick={handleOpenDrawer}>
-              🗄️ {t('pos.openDrawer')}
-            </button>
+            {outlet && (
+              <button type="button" className="pos-tool-btn" onClick={() => setView('pos')} title="الرجوع لشاشة البيع العادية">
+                🛒 {t('pos.title')}
+              </button>
+            )}
+            {!outlet && outletAllowed ? (
+              // زرار «المنفذ» مكان «فتح الدرج» في شاشة البيع — بيفتح نفس الشاشة على مخزن القطاعي
+              <button type="button" className="pos-tool-btn" onClick={() => setView('outlet')} title="شاشة المنفذ (مخزن القطاعي)">
+                🏪 {t('nav.outlet')}
+              </button>
+            ) : (
+              <button type="button" className="pos-tool-btn" disabled={openingDrawer} onClick={handleOpenDrawer}>
+                🗄️ {t('pos.openDrawer')}
+              </button>
+            )}
           </div>
         </div>
 
