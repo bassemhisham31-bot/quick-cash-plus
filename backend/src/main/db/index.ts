@@ -90,6 +90,7 @@ import { migration087ReceiptInkCustomerDelete } from './migrations/087_receipt_i
 import { migration088ProductStockSource } from './migrations/088_product_stock_source'
 import { migration089DirectPurchaseReturns } from './migrations/089_direct_purchase_returns'
 import { migration090StockSourceFirstRow } from './migrations/090_stock_source_first_row'
+import { migration091OutletPermission } from './migrations/091_outlet_permission'
 import { seedDatabase } from './seed'
 
 let db: Client | null = null
@@ -237,7 +238,8 @@ const MIGRATIONS: Array<{ name: string; sql: string }> = [
   { name: '087_receipt_ink_customer_delete', sql: migration087ReceiptInkCustomerDelete },
   { name: '088_product_stock_source', sql: migration088ProductStockSource },
   { name: '089_direct_purchase_returns', sql: migration089DirectPurchaseReturns },
-  { name: '090_stock_source_first_row', sql: migration090StockSourceFirstRow }
+  { name: '090_stock_source_first_row', sql: migration090StockSourceFirstRow },
+  { name: '091_outlet_permission', sql: migration091OutletPermission }
 ]
 
 async function runMigrations(client: Client): Promise<void> {

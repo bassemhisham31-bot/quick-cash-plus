@@ -37,6 +37,7 @@ const SELF_REFRESHING_VIEWS: ViewName[] = [
   'treasury',
   'accounting',
   'pos',
+  'outlet',
   'settings',
   'stockPermits',
   'dashboard',
@@ -98,6 +99,7 @@ export function AppShell(): JSX.Element {
         <main className="qcp-content" key={refreshKey}>
           {viewAllowed && view === 'dashboard' && <DashboardPage />}
           {viewAllowed && view === 'pos' && <PosPage />}
+          {viewAllowed && view === 'outlet' && <PosPage outlet />}
           {viewAllowed && view === 'inventory' && <InventoryPage />}
           {viewAllowed && view === 'priceEditing' && <PriceEditingPage />}
           {viewAllowed && view === 'customers' && <CustomersPage />}

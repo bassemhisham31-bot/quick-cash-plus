@@ -102,36 +102,49 @@ function formatQty(q: number): string {
  * وبعدها بتتحدّث من السيرفر.
  */
 const POS_CACHE_KEY = 'qcp.pos.catalog.v1'
+// شاشة «المنفذ» ليها كاش لوحدها عشان مخزنها الافتراضي (القطاعي) ما يتخلطش مع مخزن شاشة البيع
+const OUTLET_CACHE_KEY = 'qcp.outlet.catalog.v1'
 interface PosCache {
   warehouses: Warehouse[]
   warehouseId: number
   products: Product[]
 }
-let posMemoryCache: PosCache | null = null
-function readPosCache(): PosCache | null {
-  if (posMemoryCache) return posMemoryCache
+const posMemoryCaches: Record<string, PosCache | null> = {}
+function readPosCache(key: string): PosCache | null {
+  if (posMemoryCaches[key]) return posMemoryCaches[key]
   try {
-    const parsed = JSON.parse(localStorage.getItem(POS_CACHE_KEY) ?? 'null')
+    const parsed = JSON.parse(localStorage.getItem(key) ?? 'null')
     return parsed && Array.isArray(parsed.products) && Array.isArray(parsed.warehouses) ? parsed : null
   } catch {
     return null
   }
 }
-function writePosCache(cache: PosCache): void {
-  posMemoryCache = cache
+function writePosCache(key: string, cache: PosCache): void {
+  posMemoryCaches[key] = cache
   try {
-    localStorage.setItem(POS_CACHE_KEY, JSON.stringify({ ...cache, products: cache.products.map((p) => ({ ...p, imageDataUrl: null })) }))
+    localStorage.setItem(key, JSON.stringify({ ...cache, products: cache.products.map((p) => ({ ...p, imageDataUrl: null })) }))
   } catch {
     /* مساحة المتصفح مليانة — الذاكرة كفاية */
   }
 }
 
-export function PosPage(): JSX.Element {
+/** مخزن القطاعي: أول مخزن اسمه فيه «قطاع» (قطاعى/قطاعي) — بيتطابق من غير حساسية للألف والياء */
+function findRetailWarehouse(list: Warehouse[]): Warehouse | undefined {
+  const norm = (s: string): string => s.replace(/[يى]/g, 'ي').replace(/[أإآ]/g, 'ا')
+  return list.find((w) => norm(w.name).includes('قطاع'))
+}
+
+/**
+ * شاشة البيع. بـ outlet=true بتبقى «المنفذ»: نفس الشاشة بالظبط لكن مفتوحة على مخزن القطاعي،
+ * واختيار أي مخزن متاح دايمًا، وكل وسائل الدفع ظاهرة (حتى لو شاشة البيع العادية على «آجل» بس).
+ */
+export function PosPage({ outlet = false }: { outlet?: boolean } = {}): JSX.Element {
   const { t } = useTranslation()
+  const cacheKey = outlet ? OUTLET_CACHE_KEY : POS_CACHE_KEY
   const user = useAppStore((s) => s.user)
   const disabledFeatures = useAppStore((s) => s.disabledFeatures)
 
-  const [cached] = useState(readPosCache)
+  const [cached] = useState(() => readPosCache(cacheKey))
   const [products, setProducts] = useState<Product[]>(cached?.products ?? [])
   // آخر قائمة كاملة (من غير بحث) — بنطابق منها الكود فورًا وإحنا بنكتب، من غير ما نستنى رد السيرفر
   const catalogRef = useRef<Product[]>(cached?.products ?? [])
@@ -201,7 +214,7 @@ export function PosPage(): JSX.Element {
   // بيحفظ القائمة الكاملة للفتحة الجاية
   useEffect(() => {
     if (warehouseId && warehouses.length && !search.trim() && !productsTermRef.current && products.length) {
-      writePosCache({ warehouses, warehouseId, products })
+      writePosCache(cacheKey, { warehouses, warehouseId, products })
     }
   }, [products, warehouses, warehouseId])
   const [priceTier, setPriceTier] = useState<PriceTier>('retail')
@@ -250,7 +263,7 @@ export function PosPage(): JSX.Element {
     window.api.catalog.listCategories().then(setCategories)
     window.api.catalog.listWarehouses().then((list) => {
       setWarehouses(list)
-      const defaultId = list.find((w) => w.isDefault)?.id ?? list[0]?.id ?? null
+      const defaultId = (outlet ? findRetailWarehouse(list)?.id : undefined) ?? list.find((w) => w.isDefault)?.id ?? list[0]?.id ?? null
       setWarehouseId(defaultId)
     })
   }, [])
@@ -401,7 +414,7 @@ export function PosPage(): JSX.Element {
   // اختيار «المحل المسوّق» في شاشة البيع (بيتقفل من الإعدادات)
   const salesRepPosEnabled = posUiSettings?.salesRepPosEnabled !== false
   // شاشة الدفع على «آجل» بس (وسائل الدفع التانية مخفية) — اختياري من الإعدادات
-  const creditOnlyPay = !!posUiSettings && posUiSettings.creditOnlyPayment !== false
+  const creditOnlyPay = !outlet && !!posUiSettings && posUiSettings.creditOnlyPayment !== false
   const defaultPaymentMethod: PaymentMethod = creditOnlyPay ? 'credit' : 'cash'
   // الصنف بيتضاف بكمية صفر وسعر صفر والمؤشر على الكمية — بيشتغل بس لو تعديل السعر مسموح
   const blankLineMode = !!posUiSettings && posUiSettings.blankLineOnAdd !== false && canEditPrice
@@ -1227,9 +1240,9 @@ export function PosPage(): JSX.Element {
       {/* ------------------------------ الأصناف ------------------------------ */}
       <div className="rst-menu">
         <div className="pos-topbar">
-          <h1 className="pos-title">🛒 {t('pos.title')}</h1>
+          <h1 className="pos-title">{outlet ? `🏪 ${t('nav.outlet')}` : `🛒 ${t('pos.title')}`}</h1>
           <div className="pos-tools">
-            {posUiSettings?.multiWarehouseEnabled !== false && warehouses.length > 1 && (
+            {(outlet || posUiSettings?.multiWarehouseEnabled !== false) && warehouses.length > 1 && (
               <select className="qcp-select" value={warehouseId ?? ''} onChange={(e) => setWarehouseId(Number(e.target.value))} title="المخزن">
                 {warehouses.map((w) => (
                   <option key={w.id} value={w.id}>
@@ -1571,7 +1584,7 @@ export function PosPage(): JSX.Element {
                   🗑
                 </button>
               </div>
-              {!line.isTemp && posUiSettings?.multiWarehouseEnabled !== false && warehouses.length > 1 && (
+              {!line.isTemp && (outlet || posUiSettings?.multiWarehouseEnabled !== false) && warehouses.length > 1 && (
                 <div className="rst-item-disc" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <span className="rst-disc-label">🏬 مخزن</span>
                   <select

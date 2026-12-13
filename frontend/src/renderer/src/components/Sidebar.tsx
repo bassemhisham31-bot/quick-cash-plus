@@ -7,6 +7,7 @@ import { isViewAllowed } from '../lib/permissions'
 export const NAV_ITEMS: { key: ViewName; icon: string }[] = [
   { key: 'dashboard', icon: '🏠' },
   { key: 'pos', icon: '🛒' },
+  { key: 'outlet', icon: '🏪' },
   { key: 'inventory', icon: '📦' },
   { key: 'priceEditing', icon: '💰' },
   { key: 'customers', icon: '👥' },

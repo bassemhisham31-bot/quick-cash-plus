@@ -5,6 +5,7 @@ import { getActiveBranchHeader, setActiveBranchHeader } from '../platform/webApi
 export type ViewName =
   | 'dashboard'
   | 'pos'
+  | 'outlet'
   | 'inventory'
   | 'priceEditing'
   | 'customers'

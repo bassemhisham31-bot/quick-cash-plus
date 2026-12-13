@@ -1713,7 +1713,9 @@ export const PERMISSIONS = [
   'restaurant.captains',
   'delivery.manage',
   'events.manage',
-  'attendance.manage'
+  'attendance.manage',
+  // شاشة «المنفذ» (migration 091)
+  'outlet.sell'
 ] as const
 
 export type Permission = (typeof PERMISSIONS)[number]

@@ -10,6 +10,7 @@ export function hasPermission(user: SessionUser | null, permission: string): boo
 export const VIEW_PERMISSIONS: Record<ViewName, string> = {
   dashboard: 'dashboard.view',
   pos: 'pos.sell',
+  outlet: 'outlet.sell',
   inventory: 'inventory.manage',
   priceEditing: 'priceEditing.manage',
   customers: 'customers.manage',
@@ -36,6 +37,7 @@ export const VIEW_PERMISSIONS: Record<ViewName, string> = {
 export const VIEW_ORDER: ViewName[] = [
   'dashboard',
   'pos',
+  'outlet',
   'inventory',
   'priceEditing',
   'customers',
