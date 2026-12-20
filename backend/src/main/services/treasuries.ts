@@ -643,13 +643,15 @@ export async function computeExpectedCashDetails(
   openedAt: string,
   openingBalance: number,
   branchId?: number | null,
-  chosenTreasuryId?: number | null
-): Promise<{ expected: number; lines: { kind: string; amount: number; count: number }[] }> {
+  chosenTreasuryId?: number | null,
+  /** وقت إقفال الوردية (لو مقفولة) — الحركات بعده مش بتدخل في حسابها */
+  closedAt?: string | null
+): Promise<{ expected: number; lines: { kind: string; amount: number; count: number }[]; treasuryId: number | null; treasuryName: string }> {
   const treasuries = await loadTreasuryRows(false)
   // الخزينة اللي اختارها المستخدم وقت قفل الوردية (لو موجودة ونشطة) بدل النقدية الافتراضية
   const cashId = resolveTreasury(treasuries, 'cash', chosenTreasuryId ?? null, branchId)
   const movements = await collectMovements(treasuries)
-  const relevant = movements.filter((m) => m.treasuryId === cashId && m.ts >= openedAt && !m.kind.includes('خزينة'))
+  const relevant = movements.filter((m) => m.treasuryId === cashId && m.ts >= openedAt && (closedAt == null || m.ts <= closedAt) && !m.kind.includes('خزينة'))
   const byKind = new Map<string, { kind: string; amount: number; count: number }>()
   for (const m of relevant) {
     const row = byKind.get(m.kind) ?? { kind: m.kind, amount: 0, count: 0 }
@@ -659,7 +661,12 @@ export async function computeExpectedCashDetails(
   }
   const lines = [...byKind.values()].map((l) => ({ ...l, amount: Math.round(l.amount * 100) / 100 })).filter((l) => l.amount !== 0)
   const net = relevant.reduce((s, m) => s + m.inAmount - m.outAmount, 0)
-  return { expected: Math.round((openingBalance + net) * 100) / 100, lines }
+  return {
+    expected: Math.round((openingBalance + net) * 100) / 100,
+    lines,
+    treasuryId: cashId ?? null,
+    treasuryName: treasuries.find((t) => t.id === cashId)?.name ?? ''
+  }
 }
 
 /**

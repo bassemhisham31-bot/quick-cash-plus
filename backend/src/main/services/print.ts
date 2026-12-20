@@ -1121,6 +1121,24 @@ function shiftItemsTableLatinHtml(report: ShiftSummaryReport): string {
   </table>`
 }
 
+/** أسماء أنواع حركات الخزينة في ورقة الإقفال — نفس تسميات شاشة الإقفال (من غير إيموجي) */
+const SHIFT_LINE_LABELS: Record<string, string> = {
+  مبيعات: 'مبيعات نقدية',
+  إكرامية: 'إكراميات (تيبس)',
+  'عربون حجز': 'عربون/دفعات الحجوزات',
+  'استرداد حجز': 'استرداد حجوزات',
+  'مرتجع مبيعات': 'مرتجعات مبيعات (مردود نقدي)',
+  'تحصيل عميل': 'تحصيلات من العملاء',
+  'سداد مورد': 'سداد للموردين',
+  مشتريات: 'مشتريات نقدية',
+  'مرتجع مشتريات': 'مرتجع مشتريات (مسترد من المورد)',
+  مصروف: 'مصروفات',
+  'شراء أصول ثابتة': 'شراء أصول ثابتة',
+  'سند قبض': 'سندات قبض',
+  'سند صرف': 'سندات صرف',
+  تحويل: 'تحويلات بين الخزائن'
+}
+
 export function buildThermalShiftSummaryHtml(
   report: ShiftSummaryReport,
   printSettings: PrintSettings,
@@ -1140,6 +1158,25 @@ export function buildThermalShiftSummaryHtml(
     .filter(Boolean)
   const row = (label: string, value: string): string =>
     `<div class="r"><span class="v" dir="ltr">${value}</span><span class="l">${label}</span></div>`
+  const expectedStr = report.expectedCash != null ? shiftNum.format(report.expectedCash) : '—'
+  // نفس سطور شاشة الإقفال: رصيد البداية + حركات الخزينة اللي اتقفلت عليها الوردية = المتوقع
+  // (ورديات قديمة من غير سطور محفوظة بترجع للعرض القديم: نقدى/مصروفات)
+  const cashBlock = report.closeLines.length
+    ? [
+        report.closeTreasuryName ? row('الخزينة', escapeHtml(report.closeTreasuryName)) : '',
+        row('رصيد بداية اليوم', shiftNum.format(report.openingBalance)),
+        ...report.closeLines.map((l) =>
+          row(`${escapeHtml(SHIFT_LINE_LABELS[l.kind] ?? l.kind)} (${l.count})`, (l.amount < 0 ? '-' : '+') + shiftNum.format(Math.abs(l.amount)))
+        ),
+        '<div class="line"></div>',
+        row('المتوقع بالخزنة', expectedStr)
+      ].join('')
+    : [
+        row('الاجمالى', expectedStr),
+        row('نقدى', shiftNum.format(cashSales)),
+        row('مصروفات', '-' + shiftNum.format(report.totalExpenses)),
+        row('&nbsp;', shiftNum.format(net))
+      ].join('')
 
   return `<!doctype html>
 <html dir="rtl" lang="ar">
@@ -1180,10 +1217,7 @@ export function buildThermalShiftSummaryHtml(
     <div class="meta2"><span>حالة الوردية ${report.closedAt ? 'مغلقة' : 'مفتوحة'}</span><span dir="ltr">${report.sessionId}</span><span>الرقم</span></div>
     <div class="meta2"><span class="dt" dir="ltr">${shiftDateTime(report.openedAt)}</span><span class="dt" dir="ltr">${shiftDateTime(report.closedAt)}</span></div>
     <div class="line"></div>
-    ${row('الاجمالى', report.expectedCash != null ? shiftNum.format(report.expectedCash) : '—')}
-    ${row('نقدى', shiftNum.format(cashSales))}
-    ${row('مصروفات', '-' + shiftNum.format(report.totalExpenses))}
-    ${row('&nbsp;', shiftNum.format(net))}
+    ${cashBlock}
     ${row('الفعلى', report.actualCash != null ? shiftNum.format(report.actualCash) : '—')}
     ${row('الفرق', report.cashDifference != null ? shiftNum.format(report.cashDifference) : '—')}
     ${row('فيزا', shiftNum.format(cardSales))}
@@ -1310,6 +1344,15 @@ function buildFormalShiftSummaryHtml(
       ${report.fixedAssetExpenses > 0 ? `<div class="row"><span>منها شراء أصول ثابتة</span><span>-${currency.format(report.fixedAssetExpenses)}</span></div>` : ''}
       <div class="row"><span>إجمالي المشتريات (${report.purchaseInvoiceCount})</span><span>-${currency.format(report.totalPurchases)}</span></div>
       <div class="row"><span>إجمالي المرتجعات (${report.returnCount})</span><span>-${currency.format(report.totalReturns)}</span></div>
+      ${report.closeLines.length
+        ? `<div class="row"><span>حركات الخزينة${report.closeTreasuryName ? ' (' + escapeHtml(report.closeTreasuryName) + ')' : ''} من فتح الوردية</span><span></span></div>` +
+          report.closeLines
+            .map(
+              (l) =>
+                `<div class="row"><span>${escapeHtml(SHIFT_LINE_LABELS[l.kind] ?? l.kind)} (${l.count})</span><span>${l.amount < 0 ? '-' : '+'}${currency.format(Math.abs(l.amount))}</span></div>`
+            )
+            .join('')
+        : ''}
       <div class="row"><span>الرصيد المتوقع بالدرج</span><span>${report.expectedCash != null ? currency.format(report.expectedCash) : '—'}</span></div>
       <div class="row"><span>الرصيد الفعلي المُعدود</span><span>${report.actualCash != null ? currency.format(report.actualCash) : '—'}</span></div>
       <div class="row grand ${report.cashDifference != null && report.cashDifference !== 0 ? (report.cashDifference > 0 ? 'diff-ok' : 'diff-bad') : ''}">

@@ -133,6 +133,13 @@ async function main(): Promise<void> {
   assert(cashT != null && near(cashT.balance, 615), 'حركة الخزينة النقدية في الوردية = المتوقع − افتتاحي الدرج (100) = 615، ورصيدها 615')
   assert(tb.every((t) => near(t.openingAtShift + t.movement, t.balance)), 'لكل خزينة: أول الوردية + الحركة = الرصيد')
   assert(summary.treasuryBalances.length === tb.length, 'نفس عدد الخزائن في شاشة الإقفال وفي التقرير')
+  // ورقة الإقفال (التقرير) لازم تعرض نفس سطور شاشة الإقفال ونفس المتوقع
+  assert(closed.closeLines.length === summary.lines.length, 'تقرير الإقفال فيه نفس عدد سطور شاشة الإقفال')
+  assert(closed.closeLines.every((l) => near(l.amount, summary.lines.find((x) => x.kind === l.kind)?.amount ?? NaN)), 'سطور التقرير = سطور الشاشة بنفس القيم')
+  assert(near(closed.openingBalance + closed.closeLines.reduce((s, l) => s + l.amount, 0), closed.expectedCash ?? NaN), 'افتتاحي + سطور التقرير = المتوقع المحفوظ')
+  assert(!!closed.closeTreasuryName, 'التقرير فيه اسم الخزينة اللي اتقفلت عليها الوردية')
+  const reread = await getShiftSummaryReport(closed.sessionId)
+  assert(reread.closeLines.length === closed.closeLines.length && reread.closeTreasuryName === closed.closeTreasuryName, 'إعادة قراءة الوردية المقفولة بترجع نفس السطور (للطباعة بعدين)')
 
   console.log(`\nالنتيجة: ${passed} نجح / ${failed} فشل`)
   process.exit(failed ? 1 : 0)

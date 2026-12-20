@@ -1681,6 +1681,10 @@ export interface ShiftSummaryReport {
   cashDifference: number | null
   /** أرصدة كل الخزائن خلال الوردية (وقت الإقفال لو مقفولة، أو الحالية) */
   treasuryBalances: ShiftTreasuryBalance[]
+  /** الخزينة اللي الوردية بتتقفل/اتقفلت عليها (المتوقع محسوب من حركاتها) */
+  closeTreasuryName: string | null
+  /** نفس سطور شاشة الإقفال: حركات الخزينة دي من فتح الوردية (لحد الإقفال) مجمّعة بنوعها — الافتتاحي + مجموعها = المتوقع. فاضية لو مش متاحة (ورديات قديمة) */
+  closeLines: CashSessionLine[]
 }
 
 export const PERMISSIONS = [

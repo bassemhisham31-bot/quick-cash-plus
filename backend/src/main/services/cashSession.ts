@@ -1,6 +1,6 @@
 import { getDb } from '../db'
 import { assertBranchAccess, branchesEnabled, branchFilter, currentBranchId, requireBranchId } from './branchScope'
-import { assertNotVendorOnly, computeExpectedCash, computeExpectedCashDetails, computeShiftTreasuryBalances, loadTreasuryRows, recordCashDifference, resolveTreasury } from './treasuries'
+import { assertNotVendorOnly, computeExpectedCashDetails, computeShiftTreasuryBalances, loadTreasuryRows, recordCashDifference, resolveTreasury } from './treasuries'
 import { getSessionEventTotals } from './events'
 import { SALE_PAY_LINES_SQL } from './salePayments'
 import type { CashSessionSummary, ExpenseMethod, PaymentMethod, ShiftListRow, ShiftSummaryReport } from '../../shared/types'
@@ -143,13 +143,15 @@ export async function closeDay(userId: number, actualCash: number, treasuryId?: 
   if (!session) return null
   const chosen = await validateCloseTreasury(treasuryId, session.branchId)
 
-  const expected = await computeExpectedCash(session.openedAt, session.openingBalance, session.branchId, chosen)
+  const expectedDetails = await computeExpectedCashDetails(session.openedAt, session.openingBalance, session.branchId, chosen)
+  const expected = expectedDetails.expected
+  const closeTreasuryId = expectedDetails.treasuryId
 
   await db.execute({
     sql: `UPDATE cash_sessions
-          SET status = 'closed', closed_by = ?, closed_at = datetime('now'), expected_cash = ?, actual_cash = ?
+          SET status = 'closed', closed_by = ?, closed_at = datetime('now'), expected_cash = ?, actual_cash = ?, close_treasury_id = ?
           WHERE id = ?`,
-    args: [userId, expected, actualCash, session.id]
+    args: [userId, expected, actualCash, closeTreasuryId, session.id]
   })
 
   // فرق الجرد (عجز/زيادة) بيتسجّل على الخزينة الافتراضية وبيظهر في فروقات الخزينة
@@ -208,6 +210,7 @@ export async function getShiftSummaryReport(sessionId: number): Promise<ShiftSum
   const sessionRs = await db.execute({
     sql: `SELECT cs.opened_at AS openedAt, cs.closed_at AS closedAt, cs.opening_balance AS openingBalance,
                  cs.expected_cash AS expectedCash, cs.actual_cash AS actualCash, cs.branch_id AS branchId,
+                 cs.close_treasury_id AS closeTreasuryId,
                  opener.full_name AS cashierName, closer.full_name AS closedByName
           FROM cash_sessions cs
           JOIN users opener ON opener.id = cs.opened_by
@@ -302,6 +305,19 @@ export async function getShiftSummaryReport(sessionId: number): Promise<ShiftSum
   const totalReturns = Number((returnsRs.rows[0] as any).total) + Number((directReturnsRs.rows[0] as any).total)
   const returnCount = Number((returnsRs.rows[0] as any).cnt) + Number((directReturnsRs.rows[0] as any).cnt)
 
+  // نفس سطور شاشة الإقفال (حركات الخزينة اللي اتقفلت عليها الوردية) عشان الورقة المطبوعة تطابق الشاشة
+  const closedAtRaw: string | null = session.closedAt ?? null
+  const details = await computeExpectedCashDetails(
+    session.openedAt,
+    Number(session.openingBalance),
+    Number(session.branchId) || 1,
+    session.closeTreasuryId != null ? Number(session.closeTreasuryId) : null,
+    closedAtRaw
+  )
+  // ورديات قديمة اتقفلت قبل ما نسجّل الخزينة: لو السطور مش بتجمع للمتوقع المحفوظ منعرضهاش عشان منضلّلش
+  const linesMatchStored = session.expectedCash == null || Math.abs(details.expected - Number(session.expectedCash)) < 0.01
+  const showLines = closedAtRaw == null || session.closeTreasuryId != null || linesMatchStored
+
   return {
     sessionId,
     openedAt: session.openedAt,
@@ -330,6 +346,8 @@ export async function getShiftSummaryReport(sessionId: number): Promise<ShiftSum
       session.actualCash != null && session.expectedCash != null
         ? Number(session.actualCash) - Number(session.expectedCash)
         : null,
-    treasuryBalances: await computeShiftTreasuryBalances(session.openedAt, session.closedAt ?? null, Number(session.branchId) || 1, sessionId)
+    treasuryBalances: await computeShiftTreasuryBalances(session.openedAt, session.closedAt ?? null, Number(session.branchId) || 1, sessionId),
+    closeTreasuryName: showLines ? details.treasuryName || null : null,
+    closeLines: showLines ? details.lines : []
   }
 }

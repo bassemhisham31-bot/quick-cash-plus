@@ -91,6 +91,7 @@ import { migration088ProductStockSource } from './migrations/088_product_stock_s
 import { migration089DirectPurchaseReturns } from './migrations/089_direct_purchase_returns'
 import { migration090StockSourceFirstRow } from './migrations/090_stock_source_first_row'
 import { migration091OutletPermission } from './migrations/091_outlet_permission'
+import { migration092CashSessionCloseTreasury } from './migrations/092_cash_session_close_treasury'
 import { seedDatabase } from './seed'
 
 let db: Client | null = null
@@ -239,7 +240,8 @@ const MIGRATIONS: Array<{ name: string; sql: string }> = [
   { name: '088_product_stock_source', sql: migration088ProductStockSource },
   { name: '089_direct_purchase_returns', sql: migration089DirectPurchaseReturns },
   { name: '090_stock_source_first_row', sql: migration090StockSourceFirstRow },
-  { name: '091_outlet_permission', sql: migration091OutletPermission }
+  { name: '091_outlet_permission', sql: migration091OutletPermission },
+  { name: '092_cash_session_close_treasury', sql: migration092CashSessionCloseTreasury }
 ]
 
 async function runMigrations(client: Client): Promise<void> {

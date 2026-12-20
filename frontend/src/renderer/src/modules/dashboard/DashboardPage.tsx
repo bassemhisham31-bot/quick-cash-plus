@@ -390,6 +390,34 @@ function CloseDayModal({ onClose, onClosed }: { onClose: () => void; onClosed: (
               </span>
               <span>-{currency(closedReport.totalReturns)}</span>
             </div>
+            {closedReport.closeLines.length > 0 && (
+              <div style={{ borderTop: '1px dashed var(--qcp-border)', paddingTop: 6, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <div style={{ fontWeight: 800 }}>🗄️ {closedReport.closeTreasuryName}</div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span>{t('dashboard.openingBalanceLabel')}</span>
+                  <span>{currency(closedReport.openingBalance)}</span>
+                </div>
+                {closedReport.closeLines.map((l) => (
+                  <div key={l.kind} style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span>
+                      {CLOSE_LINE_LABELS[l.kind] ?? l.kind} <small style={{ color: 'var(--qcp-ink-faint)' }}>({l.count})</small>
+                    </span>
+                    <span style={{ color: l.amount < 0 ? 'var(--qcp-critical)' : undefined }}>
+                      {l.amount < 0 ? '-' : '+'}
+                      {currency(Math.abs(l.amount))}
+                    </span>
+                  </div>
+                ))}
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800 }}>
+                  <span>{t('dashboard.expectedCash')}</span>
+                  <span>{currency(closedReport.expectedCash ?? 0)}</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span>{t('dashboard.actualCash')}</span>
+                  <span>{currency(closedReport.actualCash ?? 0)}</span>
+                </div>
+              </div>
+            )}
             <div
               className={`qcp-pill ${
                 closedReport.cashDifference === 0 ? 'success' : (closedReport.cashDifference ?? 0) > 0 ? 'accent' : 'critical'
