@@ -1156,8 +1156,8 @@ export function buildThermalShiftSummaryHtml(
     .split(/[\n,،;/|]+|\s+-\s+/)
     .map((p) => p.trim())
     .filter(Boolean)
-  const row = (label: string, value: string): string =>
-    `<div class="r"><span class="v" dir="ltr">${value}</span><span class="l">${label}</span></div>`
+  const row = (label: string, value: string, big = false): string =>
+    `<div class="r${big ? ' big' : ''}"><span class="v" dir="ltr">${value}</span><span class="l">${label}</span></div>`
   const expectedStr = report.expectedCash != null ? shiftNum.format(report.expectedCash) : '—'
   // نفس سطور شاشة الإقفال: رصيد البداية + حركات الخزينة اللي اتقفلت عليها الوردية = المتوقع
   // (ورديات قديمة من غير سطور محفوظة بترجع للعرض القديم: نقدى/مصروفات)
@@ -1169,7 +1169,7 @@ export function buildThermalShiftSummaryHtml(
           row(`${escapeHtml(SHIFT_LINE_LABELS[l.kind] ?? l.kind)} (${l.count})`, (l.amount < 0 ? '-' : '+') + shiftNum.format(Math.abs(l.amount)))
         ),
         '<div class="line"></div>',
-        row('المتوقع بالخزنة', expectedStr)
+        row('رصيد الدرج', expectedStr, true)
       ].join('')
     : [
         row('الاجمالى', expectedStr),
@@ -1198,6 +1198,8 @@ export function buildThermalShiftSummaryHtml(
   .r { display: flex; justify-content: space-between; align-items: baseline; font-size: 15px; margin: 7px 0; }
   .r .v { text-align: left; font-size: 16px; }
   .r .l { text-align: right; }
+  .r.big { font-size: 20px; border: 3px solid #000; padding: 5px 4px; margin: 10px 0; }
+  .r.big .v { font-size: 22px; }
   .sign { font-size: 14px; margin: 10px 0 4px; }
   .foot { text-align: center; margin-top: 12px; font-size: 14px; }
   .items-sold { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 2px; }
@@ -1353,8 +1355,8 @@ function buildFormalShiftSummaryHtml(
             )
             .join('')
         : ''}
-      <div class="row"><span>الرصيد المتوقع بالدرج</span><span>${report.expectedCash != null ? currency.format(report.expectedCash) : '—'}</span></div>
-      <div class="row"><span>الرصيد الفعلي المُعدود</span><span>${report.actualCash != null ? currency.format(report.actualCash) : '—'}</span></div>
+      <div class="row grand"><span>رصيد الدرج (المتوقع)</span><span>${report.expectedCash != null ? currency.format(report.expectedCash) : '—'}</span></div>
+      <div class="row"><span>رصيد الدرج الفعلي (المُعدود)</span><span>${report.actualCash != null ? currency.format(report.actualCash) : '—'}</span></div>
       <div class="row grand ${report.cashDifference != null && report.cashDifference !== 0 ? (report.cashDifference > 0 ? 'diff-ok' : 'diff-bad') : ''}">
         <span>الفرق</span><span>${report.cashDifference != null ? currency.format(report.cashDifference) : '—'}</span>
       </div>

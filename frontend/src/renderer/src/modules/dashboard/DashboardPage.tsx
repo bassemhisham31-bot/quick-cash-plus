@@ -408,8 +408,8 @@ function CloseDayModal({ onClose, onClosed }: { onClose: () => void; onClosed: (
                     </span>
                   </div>
                 ))}
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800 }}>
-                  <span>{t('dashboard.expectedCash')}</span>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: 19, border: '2px solid var(--qcp-accent, #146356)', borderRadius: 8, padding: '8px 10px', marginTop: 6 }}>
+                  <span>💰 رصيد الدرج (المتوقع)</span>
                   <span>{currency(closedReport.expectedCash ?? 0)}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
@@ -496,8 +496,8 @@ function CloseDayModal({ onClose, onClosed }: { onClose: () => void; onClosed: (
                   </span>
                 </div>
               ))}
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, borderTop: '1px dashed var(--qcp-border)', paddingTop: 6 }}>
-                <span>{t('dashboard.expectedCash')}</span>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: 19, background: 'var(--qcp-surface-2, rgba(20,99,86,0.08))', border: '2px solid var(--qcp-accent, #146356)', borderRadius: 8, padding: '8px 10px', marginTop: 6 }}>
+                <span>💰 رصيد الدرج (المتوقع)</span>
                 <span>{currency(summary.expectedCash)}</span>
               </div>
             </div>
