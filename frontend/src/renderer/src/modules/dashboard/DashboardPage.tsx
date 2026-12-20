@@ -472,6 +472,11 @@ function CloseDayModal({ onClose, onClosed }: { onClose: () => void; onClosed: (
                     </option>
                   ))}
                 </select>
+                {treasuries.find((x) => x.id === treasuryId)?.isDefaultChoice === false && (
+                  <div className="qcp-pill critical" style={{ marginTop: 8, whiteSpace: 'normal', lineHeight: 1.7 }}>
+                    ⚠️ انت مختار خزينة غير الخزينة الرئيسية ({treasuries.find((x) => x.id === treasuryId)?.name}) — المتوقع والفرق وورقة الإقفال هيتحسبوا على حركات الخزينة دي بس. لو عايز تقفل على الرئيسية اختارها من القايمة.
+                  </div>
+                )}
               </div>
             )}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 16, fontSize: 14 }}>
