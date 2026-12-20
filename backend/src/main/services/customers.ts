@@ -1,6 +1,15 @@
 import { getDb } from '../db'
 import { isActorMeta } from '../../shared/activityActor'
-import type { CustomerInput, CustomerView, PaymentMethod, StatementEntry, StatementView } from '../../shared/types'
+import { assertBranchAccess } from './branchScope'
+import { invoiceOutstanding } from './salePayments'
+import type {
+  CustomerInput,
+  CustomerOpenInvoice,
+  CustomerView,
+  PaymentMethod,
+  StatementEntry,
+  StatementView
+} from '../../shared/types'
 
 const CUSTOMER_SELECT = `
   SELECT c.*, v.name AS linkedVendorName, v.balance AS linkedVendorBalance
@@ -176,6 +185,80 @@ export async function recordCustomerPayment(
     args: [amount, customerId]
   })
   return fetchCustomerView(customerId)
+}
+
+/** فواتير العميل اللي لسه عليها متبقي (آجل / مقسّم) — لشاشة تصحيح «الفاتورة كانت نقدي» */
+export async function listCustomerOpenInvoices(customerId: number): Promise<CustomerOpenInvoice[]> {
+  const db = getDb()
+  const rs = await db.execute({
+    sql: `SELECT id, number, created_at, total, paid, payment_method FROM sales_invoices
+          WHERE customer_id = ? AND deleted_at IS NULL AND payment_method IN ('credit', 'mixed') AND total - paid > 0.005
+          ORDER BY created_at DESC, id DESC`,
+    args: [customerId]
+  })
+  return rs.rows.map((r: any) => ({
+    id: Number(r.id),
+    number: String(r.number),
+    createdAt: String(r.created_at),
+    total: Number(r.total),
+    paid: Number(r.paid),
+    outstanding: Math.round((Number(r.total) - Number(r.paid)) * 100) / 100,
+    paymentMethod: r.payment_method as PaymentMethod
+  }))
+}
+
+const SETTLE_METHODS: PaymentMethod[] = ['cash', 'card', 'wallet', 'vodafone_cash', 'instapay']
+
+/**
+ * تصحيح غلطة: الفاتورة اتسجلت آجل (أو جزء منها آجل) وهي في الحقيقة اتدفعت وقت البيع.
+ * بتشيل المتبقي من رصيد العميل وبتحوّل الفاتورة لمدفوعة بالوسيلة المختارة (الإجمالي كله مدفوع) —
+ * يعني التقارير والخزينة بيتعاملوا معاها كأنها اتدفعت من الأول. للأدمن بس، والفاتورة بتتعلّم بملاحظة للمراجعة.
+ */
+export async function settleCreditInvoice(invoiceId: number, method: PaymentMethod, actor?: unknown): Promise<CustomerView> {
+  const db = getDb()
+  const userId = isActorMeta(actor) ? actor.userId : null
+  const user = userId ? ((await db.execute({ sql: 'SELECT role FROM users WHERE id = ?', args: [userId] })).rows[0] as any) : null
+  if (user?.role !== 'admin') throw new Error('تصحيح الفاتورة للأدمن فقط')
+  if (!SETTLE_METHODS.includes(method)) throw new Error('اختار وسيلة دفع صحيحة (نقدًا / بنكي / محفظة ...)')
+
+  const invoice = (await db.execute({ sql: 'SELECT * FROM sales_invoices WHERE id = ?', args: [invoiceId] })).rows[0] as any
+  if (!invoice) throw new Error('الفاتورة غير موجودة')
+  assertBranchAccess(invoice.branch_id, 'الفاتورة')
+  if (invoice.deleted_at) throw new Error('الفاتورة محذوفة')
+  const outstanding = Math.round(invoiceOutstanding(invoice) * 100) / 100
+  if (outstanding <= 0.005) throw new Error('الفاتورة دي مفيش عليها متبقي')
+
+  const partsRs = await db.execute({ sql: 'SELECT COUNT(*) AS n FROM sales_invoice_payments WHERE invoice_id = ?', args: [invoiceId] })
+  const hasParts = Number((partsRs.rows[0] as any).n) > 0
+  if (invoice.payment_method === 'mixed' && !hasParts) {
+    throw new Error('الفاتورة المختلطة القديمة دي عدّلها من شاشة الفواتير')
+  }
+
+  const methodLabel = paymentMethodLabel(method)
+  const stamp = invoice.payment_method === 'credit' ? `تصحيح: كانت آجل واتدفعت ${methodLabel}` : `تصحيح: المتبقي ${outstanding} اتدفع ${methodLabel}`
+  const tx = await db.transaction('write')
+  try {
+    await tx.execute({ sql: 'UPDATE customers SET balance = balance - ? WHERE id = ?', args: [outstanding, invoice.customer_id] })
+    if (invoice.payment_method === 'credit') {
+      await tx.execute({
+        sql: `UPDATE sales_invoices SET payment_method = ?, paid = total,
+                     note = CASE WHEN note IS NULL OR note = '' THEN ? ELSE note || ' | ' || ? END WHERE id = ?`,
+        args: [method, stamp, stamp, invoiceId]
+      })
+    } else {
+      await tx.execute({ sql: 'INSERT INTO sales_invoice_payments (invoice_id, method, amount) VALUES (?, ?, ?)', args: [invoiceId, method, outstanding] })
+      await tx.execute({
+        sql: `UPDATE sales_invoices SET paid = total,
+                     note = CASE WHEN note IS NULL OR note = '' THEN ? ELSE note || ' | ' || ? END WHERE id = ?`,
+        args: [stamp, stamp, invoiceId]
+      })
+    }
+    await tx.commit()
+  } catch (err) {
+    await tx.rollback()
+    throw err
+  }
+  return fetchCustomerView(Number(invoice.customer_id))
 }
 
 function paymentMethodLabel(method: string): string {

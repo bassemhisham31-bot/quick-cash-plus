@@ -861,6 +861,17 @@ export interface StatementView {
   entries: StatementEntry[]
 }
 
+/** فاتورة بيع على العميل لسه فيها متبقي (آجل أو مقسّم) — بتظهر في كشف الحساب لتصحيح «اتدفعت فعلًا» */
+export interface CustomerOpenInvoice {
+  id: number
+  number: string
+  createdAt: string
+  total: number
+  paid: number
+  outstanding: number
+  paymentMethod: PaymentMethod
+}
+
 export interface InvoiceListItem {
   /** اسم الفرع (لما ميزة الفروع تكون مفعّلة) */
   branchName?: string

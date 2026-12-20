@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatCurrency as currency } from '../lib/currency'
-import type { PaymentMethod, PurchaseInvoiceListItem, StatementView } from '../../../shared/types'
+import { alertDialog, confirmDialog } from './ConfirmDialogHost'
+import type { CustomerOpenInvoice, PaymentMethod, PurchaseInvoiceListItem, StatementView } from '../../../shared/types'
 
 interface Props {
   partyName: string
@@ -9,6 +10,9 @@ interface Props {
   onClose: () => void
   onRecordPayment: (amount: number, method: PaymentMethod, note: string, invoiceId?: number | null) => Promise<void>
   unpaidInvoices?: PurchaseInvoiceListItem[]
+  /** فواتير العميل المسجّلة آجل (أو مقسّم) ولسه عليها متبقي — لتصحيح «دي كانت نقدي» (للأدمن بس) */
+  openInvoices?: CustomerOpenInvoice[]
+  onSettleInvoice?: (invoiceId: number, method: PaymentMethod) => Promise<void>
 }
 
 export function StatementModal({
@@ -16,7 +20,9 @@ export function StatementModal({
   statement,
   onClose,
   onRecordPayment,
-  unpaidInvoices
+  unpaidInvoices,
+  openInvoices,
+  onSettleInvoice
 }: Props): JSX.Element {
   const { t } = useTranslation()
   const [amount, setAmount] = useState('')
@@ -24,6 +30,27 @@ export function StatementModal({
   const [note, setNote] = useState('')
   const [invoiceId, setInvoiceId] = useState<number | ''>('')
   const [saving, setSaving] = useState(false)
+  const [fixOpen, setFixOpen] = useState(false)
+  const [fixMethod, setFixMethod] = useState<Record<number, PaymentMethod>>({})
+
+  async function handleSettle(inv: CustomerOpenInvoice): Promise<void> {
+    if (!onSettleInvoice) return
+    const m = fixMethod[inv.id] ?? 'cash'
+    const label = m === 'cash' ? 'نقدًا' : m === 'card' ? 'بنكي' : m === 'wallet' ? 'محفظة' : m === 'vodafone_cash' ? 'فودافون كاش' : 'InstaPay'
+    const ok = await confirmDialog(
+      `تصحيح الفاتورة ${inv.number}؟\nهتتحسب إنها اتدفعت ${label} وقت البيع، وهينزل ${currency(inv.outstanding)} من حساب العميل.\nالتصحيح ده بيغيّر الفاتورة نفسها في التقارير.`,
+      { confirmLabel: 'أيوه، اتدفعت' }
+    )
+    if (!ok) return
+    setSaving(true)
+    try {
+      await onSettleInvoice(inv.id, m)
+    } catch (err: any) {
+      await alertDialog(err?.message ?? 'تعذر تصحيح الفاتورة')
+    } finally {
+      setSaving(false)
+    }
+  }
 
   async function handleSubmit(): Promise<void> {
     const value = Number(amount)
@@ -90,6 +117,73 @@ export function StatementModal({
             </tbody>
           </table>
         </div>
+
+        {onSettleInvoice && openInvoices && openInvoices.length > 0 && (
+          <div className="qcp-card" style={{ marginTop: 14, padding: 12 }}>
+            <button
+              className="qcp-btn qcp-btn-secondary"
+              style={{ width: '100%', fontSize: 13 }}
+              onClick={() => setFixOpen((v) => !v)}
+            >
+              🛠️ تصحيح فاتورة اتسجلت آجل بالغلط (كانت مدفوعة) {fixOpen ? '▲' : '▼'}
+            </button>
+            {fixOpen && (
+              <div style={{ marginTop: 10 }}>
+                <div style={{ fontSize: 12, color: 'var(--qcp-ink-faint)', marginBottom: 8 }}>
+                  اختار الفاتورة ووسيلة الدفع الحقيقية — المتبقي هينزل من حساب العميل والفاتورة تتحسب مدفوعة.
+                </div>
+                <div className="qcp-table-wrap" style={{ maxHeight: 200, overflowY: 'auto' }}>
+                  <table className="qcp-table">
+                    <thead>
+                      <tr>
+                        <th>الفاتورة</th>
+                        <th>التاريخ</th>
+                        <th>المتبقي</th>
+                        <th></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {openInvoices.map((inv) => (
+                        <tr key={inv.id}>
+                          <td>
+                            {inv.number}
+                            {inv.paymentMethod === 'mixed' && (
+                              <div style={{ fontSize: 11, color: 'var(--qcp-ink-faint)' }}>مقسّمة (من {currency(inv.total)})</div>
+                            )}
+                          </td>
+                          <td style={{ whiteSpace: 'nowrap' }}>{inv.createdAt}</td>
+                          <td>{currency(inv.outstanding)}</td>
+                          <td style={{ whiteSpace: 'nowrap' }}>
+                            <select
+                              className="qcp-select"
+                              style={{ padding: '2px 6px', fontSize: 12 }}
+                              value={fixMethod[inv.id] ?? 'cash'}
+                              onChange={(e) => setFixMethod((prev) => ({ ...prev, [inv.id]: e.target.value as PaymentMethod }))}
+                            >
+                              <option value="cash">نقدًا</option>
+                              <option value="card">بنكي</option>
+                              <option value="wallet">محفظة</option>
+                              <option value="vodafone_cash">فودافون كاش</option>
+                              <option value="instapay">InstaPay</option>
+                            </select>{' '}
+                            <button
+                              className="qcp-btn qcp-btn-primary"
+                              style={{ padding: '2px 10px', fontSize: 12 }}
+                              disabled={saving}
+                              onClick={() => void handleSettle(inv)}
+                            >
+                              اتدفعت
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         <h3 style={{ marginTop: 20, marginBottom: 10, fontSize: 15 }}>{t('parties.recordPayment')}</h3>
         <div style={{ display: 'flex', gap: 8 }}>

@@ -5,7 +5,7 @@ import { StatementModal } from '../../components/StatementModal'
 import { alertDialog, confirmDialog } from '../../components/ConfirmDialogHost'
 import { formatCurrency as currency } from '../../lib/currency'
 import { playSound } from '../../lib/sounds'
-import type { CustomerView, PaymentMethod, StatementView, VendorView } from '../../../../shared/types'
+import type { CustomerOpenInvoice, CustomerView, PaymentMethod, StatementView, VendorView } from '../../../../shared/types'
 
 const emptyForm = { name: '', phone: '', address: '', notes: '', openingBalance: '0', loyaltyEnabled: true }
 
@@ -18,6 +18,7 @@ export function CustomersPage(): JSX.Element {
   const [form, setForm] = useState(emptyForm)
   const [statementFor, setStatementFor] = useState<CustomerView | null>(null)
   const [statement, setStatement] = useState<StatementView | null>(null)
+  const [openInvoices, setOpenInvoices] = useState<CustomerOpenInvoice[]>([])
   const [vendors, setVendors] = useState<VendorView[]>([])
   const [linkChoice, setLinkChoice] = useState<Record<number, string>>({})
   const [allCustomers, setAllCustomers] = useState<CustomerView[]>([])
@@ -61,6 +62,16 @@ export function CustomersPage(): JSX.Element {
   async function openStatement(customer: CustomerView): Promise<void> {
     setStatementFor(customer)
     setStatement(await window.api.customers.getStatement(customer.id))
+    setOpenInvoices(user?.role === 'admin' ? await window.api.customers.listOpenInvoices(customer.id) : [])
+  }
+
+  async function handleSettleInvoice(invoiceId: number, method: PaymentMethod): Promise<void> {
+    if (!statementFor) return
+    const updated = await window.api.customers.settleInvoice(invoiceId, method)
+    setStatementFor(updated)
+    setStatement(await window.api.customers.getStatement(updated.id))
+    setOpenInvoices(await window.api.customers.listOpenInvoices(updated.id))
+    refresh()
   }
 
   async function handleRecordPayment(amount: number, method: PaymentMethod, note: string): Promise<void> {
@@ -314,6 +325,8 @@ export function CustomersPage(): JSX.Element {
             setStatement(null)
           }}
           onRecordPayment={handleRecordPayment}
+          openInvoices={user?.role === 'admin' ? openInvoices : undefined}
+          onSettleInvoice={user?.role === 'admin' ? handleSettleInvoice : undefined}
         />
       )}
     </div>

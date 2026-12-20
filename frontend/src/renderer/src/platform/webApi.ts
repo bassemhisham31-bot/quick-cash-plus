@@ -60,6 +60,7 @@ import type {
   ReservationStatus,
   TableReservation,
   TableReservationInput,
+  CustomerOpenInvoice,
   CustomerView,
   DashboardSummary,
   DataResetResult,
@@ -796,6 +797,10 @@ const api = {
       userId: number
     ): Promise<CustomerView> =>
       invoke('customers:recordPayment', customerId, amount, method, note, userId),
+    listOpenInvoices: (customerId: number): Promise<CustomerOpenInvoice[]> =>
+      invoke('customers:listOpenInvoices', customerId),
+    settleInvoice: (invoiceId: number, method: PaymentMethod): Promise<CustomerView> =>
+      invoke('customers:settleInvoice', invoiceId, method),
     updateLoyaltyEnabled: (customerId: number, enabled: boolean): Promise<CustomerView> =>
       invoke('customers:updateLoyaltyEnabled', customerId, enabled),
     linkVendor: (customerId: number, vendorId: number): Promise<CustomerView> =>
