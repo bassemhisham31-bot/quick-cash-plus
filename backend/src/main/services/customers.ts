@@ -1,6 +1,6 @@
 import { getDb } from '../db'
 import { isActorMeta } from '../../shared/activityActor'
-import { assertBranchAccess } from './branchScope'
+import { assertBranchAccess, requireBranchId } from './branchScope'
 import { invoiceOutstanding } from './salePayments'
 import type {
   CustomerInput,
@@ -162,6 +162,20 @@ export async function getCustomerStatement(customerId: number): Promise<Statemen
       credit: Number(r.amount)
     })
   })
+  const adjRs = await db.execute({
+    sql: 'SELECT id, amount, note, created_at AS createdAt FROM customer_account_entries WHERE customer_id = ? ORDER BY created_at',
+    args: [customerId]
+  })
+  adjRs.rows.forEach((r: any) => {
+    entries.push({
+      type: 'adjustment',
+      id: Number(r.id),
+      date: r.createdAt,
+      description: `خصم من الرصيد${r.note ? ' — ' + r.note : ''}`,
+      debit: 0,
+      credit: Number(r.amount)
+    })
+  })
   entries.sort((a, b) => a.date.localeCompare(b.date))
 
   return { balance: Number(customer.balance), entries }
@@ -184,6 +198,41 @@ export async function recordCustomerPayment(
     sql: 'UPDATE customers SET balance = balance - ? WHERE id = ?',
     args: [amount, customerId]
   })
+  return fetchCustomerView(customerId)
+}
+
+/**
+ * خصم يدوي من رصيد العميل (تسوية/سماح) من غير أي حركة في أي خزينة — للأدمن بس.
+ * بيتسجل كحركة دائنة في كشف الحساب وكقيد (خصومات المبيعات ← العملاء)، ومابيدخلش ولا بيطلّع فلوس من الدرج أو الخزائن.
+ * مسموح بمبلغ لحد رصيد العميل المدين الحالي بس (مفيش تحويل لرصيد دائن).
+ */
+export async function deductCustomerBalance(customerId: number, amount: number, note: string, actor?: unknown): Promise<CustomerView> {
+  const db = getDb()
+  const userId = isActorMeta(actor) ? actor.userId : null
+  const user = userId ? ((await db.execute({ sql: 'SELECT role FROM users WHERE id = ?', args: [userId] })).rows[0] as any) : null
+  if (user?.role !== 'admin') throw new Error('الخصم من رصيد العميل للأدمن فقط')
+
+  const value = Math.round(Number(amount) * 100) / 100
+  if (!Number.isFinite(value) || value <= 0 || value > 1e12) throw new Error('اكتب مبلغ صحيح أكبر من صفر')
+  const row = (await db.execute({ sql: 'SELECT id, balance, is_walk_in FROM customers WHERE id = ? AND deleted_at IS NULL', args: [customerId] })).rows[0] as any
+  if (!row) throw new Error('العميل غير موجود')
+  if (row.is_walk_in) throw new Error('العميل النقدي الافتراضي ماعندوش رصيد')
+  if (value > Number(row.balance) + 0.005) throw new Error('المبلغ أكبر من رصيد العميل الحالي')
+
+  const branchId = requireBranchId()
+  const text = (note ?? '').trim().slice(0, 300)
+  const tx = await db.transaction('write')
+  try {
+    await tx.execute({
+      sql: 'INSERT INTO customer_account_entries (customer_id, amount, note, user_id, branch_id) VALUES (?, ?, ?, ?, ?)',
+      args: [customerId, value, text || null, userId, branchId]
+    })
+    await tx.execute({ sql: 'UPDATE customers SET balance = balance - ? WHERE id = ?', args: [value, customerId] })
+    await tx.commit()
+  } catch (err) {
+    await tx.rollback()
+    throw err
+  }
   return fetchCustomerView(customerId)
 }
 

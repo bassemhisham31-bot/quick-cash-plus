@@ -19,6 +19,10 @@ export function CustomersPage(): JSX.Element {
   const [statementFor, setStatementFor] = useState<CustomerView | null>(null)
   const [statement, setStatement] = useState<StatementView | null>(null)
   const [openInvoices, setOpenInvoices] = useState<CustomerOpenInvoice[]>([])
+  const [deductFor, setDeductFor] = useState<CustomerView | null>(null)
+  const [deductAmount, setDeductAmount] = useState('')
+  const [deductNote, setDeductNote] = useState('')
+  const [deductBusy, setDeductBusy] = useState(false)
   const [vendors, setVendors] = useState<VendorView[]>([])
   const [linkChoice, setLinkChoice] = useState<Record<number, string>>({})
   const [allCustomers, setAllCustomers] = useState<CustomerView[]>([])
@@ -80,6 +84,30 @@ export function CustomersPage(): JSX.Element {
     setStatementFor(updated)
     setStatement(await window.api.customers.getStatement(updated.id))
     refresh()
+  }
+
+  async function submitDeduct(): Promise<void> {
+    if (!deductFor) return
+    const value = Number(deductAmount)
+    if (!value || value <= 0) return
+    const ok = await confirmDialog(
+      `خصم ${currency(value)} من رصيد «${deductFor.name}»؟\nمش هيدخل ولا يطلع فلوس من أي خزينة — الرصيد بس هو اللي هينقص.`,
+      { confirmLabel: 'أيوه، اخصم' }
+    )
+    if (!ok) return
+    setDeductBusy(true)
+    try {
+      await window.api.customers.deductBalance(deductFor.id, value, deductNote)
+      playSound('save')
+      setDeductFor(null)
+      setDeductAmount('')
+      setDeductNote('')
+      refresh()
+    } catch (err: any) {
+      await alertDialog(err?.message ?? 'تعذر الخصم من الرصيد')
+    } finally {
+      setDeductBusy(false)
+    }
   }
 
   async function handleToggleLoyalty(customer: CustomerView): Promise<void> {
@@ -183,6 +211,22 @@ export function CustomersPage(): JSX.Element {
               <input type="checkbox" checked={c.loyaltyEnabled} onChange={() => handleToggleLoyalty(c)} />
               {t('parties.loyaltyEnabledForCustomer')}
             </label>
+
+            {user?.role === 'admin' && c.balance > 0 && (
+              <button
+                className="qcp-btn qcp-btn-secondary"
+                style={{ marginTop: 8, marginInlineEnd: 6, padding: '2px 8px', fontSize: 11 }}
+                title="خصم من رصيد العميل من غير خزينة"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setDeductFor(c)
+                  setDeductAmount('')
+                  setDeductNote('')
+                }}
+              >
+                ➖ خصم من الرصيد
+              </button>
+            )}
 
             {user?.role === 'admin' && (
               <button
@@ -313,6 +357,43 @@ export function CustomersPage(): JSX.Element {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {deductFor && (
+        <div className="qcp-modal-backdrop" onClick={() => setDeductFor(null)}>
+          <div className="qcp-modal" style={{ width: 'min(440px, 94vw)' }} onClick={(e) => e.stopPropagation()}>
+            <h2 style={{ marginTop: 0 }}>خصم من رصيد العميل</h2>
+            <div style={{ fontWeight: 700 }}>{deductFor.name}</div>
+            <div style={{ fontSize: 13, margin: '4px 0 12px' }}>الرصيد الحالي: {currency(deductFor.balance)}</div>
+            <div className="qcp-field">
+              <label>المبلغ المخصوم</label>
+              <input
+                className="qcp-input"
+                type="number"
+                min={0}
+                max={deductFor.balance}
+                autoFocus
+                value={deductAmount}
+                onChange={(e) => setDeductAmount(e.target.value)}
+              />
+            </div>
+            <div className="qcp-field">
+              <label>السبب (اختياري)</label>
+              <input className="qcp-input" value={deductNote} onChange={(e) => setDeductNote(e.target.value)} />
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--qcp-ink-faint)', marginBottom: 12 }}>
+              الخصم بينقص رصيد العميل بس — مفيش أي حركة في الدرج أو الخزائن، وبيظهر في كشف الحساب.
+            </div>
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button className="qcp-btn qcp-btn-primary" disabled={deductBusy} onClick={() => void submitDeduct()}>
+                خصم
+              </button>
+              <button className="qcp-btn qcp-btn-secondary" onClick={() => setDeductFor(null)}>
+                {t('parties.cancel')}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

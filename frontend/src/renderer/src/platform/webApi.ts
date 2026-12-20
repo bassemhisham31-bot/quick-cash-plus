@@ -797,6 +797,8 @@ const api = {
       userId: number
     ): Promise<CustomerView> =>
       invoke('customers:recordPayment', customerId, amount, method, note, userId),
+    deductBalance: (customerId: number, amount: number, note: string): Promise<CustomerView> =>
+      invoke('customers:deductBalance', customerId, amount, note),
     listOpenInvoices: (customerId: number): Promise<CustomerOpenInvoice[]> =>
       invoke('customers:listOpenInvoices', customerId),
     settleInvoice: (invoiceId: number, method: PaymentMethod): Promise<CustomerView> =>

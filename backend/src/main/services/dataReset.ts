@@ -44,6 +44,7 @@ export async function resetCustomers(userId: number): Promise<DataResetResult> {
     const walkInId = await getWalkInCustomerId(getDb())
     await tx.execute({ sql: 'UPDATE sales_invoices SET customer_id = ? WHERE customer_id != ?', args: [walkInId, walkInId] })
     await tx.execute('DELETE FROM party_settlements')
+    await tx.execute('DELETE FROM customer_account_entries')
     await tx.execute("DELETE FROM payments WHERE party_type = 'customer'")
     await tx.execute('DELETE FROM customers WHERE is_walk_in = 0')
   })
@@ -120,6 +121,7 @@ export async function factoryReset(userId: number): Promise<DataResetResult> {
     await tx.execute('DELETE FROM vendors')
 
     // عملاء
+    await tx.execute('DELETE FROM customer_account_entries')
     await tx.execute({ sql: 'UPDATE sales_invoices SET customer_id = ? WHERE customer_id != ?', args: [walkInId, walkInId] })
     await tx.execute('DELETE FROM customers WHERE is_walk_in = 0')
 

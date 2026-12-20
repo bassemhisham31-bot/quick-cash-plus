@@ -160,6 +160,7 @@ import {
   recordCustomerPayment,
   listCustomerOpenInvoices,
   settleCreditInvoice,
+  deductCustomerBalance,
   unlinkCustomerVendor,
   updateCustomerLoyaltyEnabled
 } from './services/customers'
@@ -402,6 +403,9 @@ export function buildHandlerMap(): Record<string, ChannelHandler> {
     // آخر argument هو اللي السيرفر بيضيفه من التوكن — ناخد الأخير عشان أي argument زيادة من العميل ما يتحسبش هوية
     'customers:delete': (customerId: number, ...rest: unknown[]) => deleteCustomer(customerId, rest[rest.length - 1]),
     'customers:getStatement': (customerId: number) => getCustomerStatement(customerId),
+    // خصم يدوي من الرصيد من غير خزينة (أدمن) — آخر argument هو هوية المنفّذ اللي السيرفر بيضيفها
+    'customers:deductBalance': (customerId: number, amount: number, note: string, ...rest: unknown[]) =>
+      deductCustomerBalance(customerId, amount, note, rest[rest.length - 1]),
     'customers:listOpenInvoices': (customerId: number) => listCustomerOpenInvoices(customerId),
     // آخر argument هو اللي السيرفر بيضيفه من التوكن (هوية الأدمن) — زي customers:delete
     'customers:settleInvoice': (invoiceId: number, method: PaymentMethod, ...rest: unknown[]) =>

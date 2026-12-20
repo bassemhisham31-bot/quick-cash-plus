@@ -848,7 +848,7 @@ export interface PaymentInput {
 }
 
 export interface StatementEntry {
-  type: 'invoice' | 'payment' | 'opening'
+  type: 'invoice' | 'payment' | 'opening' | 'adjustment'
   id: number
   date: string
   description: string

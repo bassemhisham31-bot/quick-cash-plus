@@ -264,6 +264,21 @@ export async function buildLedger(): Promise<LedgerEntry[]> {
     })
   }
 
+  // ---------- خصم يدوي من رصيد عميل (من غير خزينة) ----------
+  const adjustments = await db.execute(
+    `SELECT a.id, a.amount, a.created_at, a.branch_id, COALESCE(c.name, '') AS customerName
+     FROM customer_account_entries a LEFT JOIN customers c ON c.id = a.customer_id`
+  )
+  for (const r of adjustments.rows as any[]) {
+    entries.push({ branchId: branchOf(r),
+      date: r.created_at,
+      ref: `CA-${r.id}`,
+      description: `خصم من رصيد ${r.customerName}`,
+      source: 'خصم من رصيد عميل',
+      lines: [L('sales_discounts', Number(r.amount), 0, r.customerName), L('ar', 0, Number(r.amount), r.customerName)]
+    })
+  }
+
   // ---------- مصروفات ----------
   const expenses = await db.execute(
     `SELECT e.id, e.created_at, e.amount, e.method, e.treasury_id, e.branch_id, e.category_id, e.note, ec.name AS categoryName

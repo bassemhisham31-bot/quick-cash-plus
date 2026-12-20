@@ -59,6 +59,7 @@ export const MUTATING_CHANNELS = new Set<string>([
   'customers:delete',
   'customers:recordPayment',
   'customers:settleInvoice',
+  'customers:deductBalance',
   'customers:updateLoyaltyEnabled',
   'customers:linkVendor',
   'customers:unlinkVendor',

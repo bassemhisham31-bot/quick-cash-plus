@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, rmSync } from 'fs'
 import { join } from 'path'
 import { getDb, initDatabaseAtPath } from '../src/main/db'
 import { createProduct } from '../src/main/services/catalog'
-import { createCustomer, getCustomerStatement, listCustomerOpenInvoices } from '../src/main/services/customers'
+import { createCustomer, getCustomerStatement, listCustomerOpenInvoices, listCustomers } from '../src/main/services/customers'
 import { openDay } from '../src/main/services/cashSession'
 import { checkout } from '../src/main/services/pos'
 import { getInvoiceView } from '../src/main/services/invoices'
@@ -120,6 +120,39 @@ async function main(): Promise<void> {
   const unbalanced = entries.filter((e) => Math.abs(e.lines.reduce((s, l) => s + l.debit - l.credit, 0)) > 0.01)
   const ar = entries.flatMap((e) => e.lines).filter((l) => l.role === 'ar').reduce((s, l) => s + l.debit - l.credit, 0)
   assert(unbalanced.length === 0 && near(ar, 0), 'القيود متوازنة وحساب العملاء صفر')
+
+  console.log('\n6) خصم يدوي من رصيد العميل من غير خزينة')
+  const deduct = handlers['customers:deductBalance']
+  const c2 = await createCustomer({ name: 'عميل خصم', phone: '', address: '', notes: '', openingBalance: 0, loyaltyEnabled: false })
+  const d1 = await checkout(sale({ customerId: c2.id, warehouseId, lines: [line(2, 100)], paymentMethod: 'credit' }), admin)
+  assert(d1.ok === true && near(await scalar('SELECT balance AS v FROM customers WHERE id = ?', [c2.id]), 200), 'عميل عليه 200 آجل')
+  assert(MUTATING_CHANNELS.has('customers:deductBalance'), 'القناة متسجلة كعملية تعديل')
+  assert((await errorOf(() => deduct(c2.id, 50, 'x', actor(cashier)))).includes('للأدمن'), 'الكاشير مرفوض')
+  assert((await errorOf(() => deduct(c2.id, 50, 'x'))).includes('للأدمن'), 'من غير هوية مرفوض')
+  assert((await errorOf(() => deduct(c2.id, 0, 'x', actor(admin)))).includes('أكبر من صفر'), 'صفر مرفوض')
+  assert((await errorOf(() => deduct(c2.id, -5, 'x', actor(admin)))).includes('أكبر من صفر'), 'سالب مرفوض')
+  assert((await errorOf(() => deduct(c2.id, 250, 'x', actor(admin)))).includes('أكبر من رصيد'), 'أكبر من الرصيد مرفوض')
+  assert(near(await scalar('SELECT balance AS v FROM customers WHERE id = ?', [c2.id]), 200), 'الرفض ما غيّرش الرصيد')
+
+  const treasBefore = JSON.stringify((await listTreasuries()).map((t: any) => [t.id, t.balance]))
+  const payRowsBefore = await scalar('SELECT COUNT(*) AS v FROM payments')
+  const after = (await deduct(c2.id, 75.5, 'سماح من المحل', actor(admin))) as { balance: number }
+  assert(near(after.balance, 124.5), 'الرصيد نزل 75.5 (بقى 124.5)')
+  assert(JSON.stringify((await listTreasuries()).map((t: any) => [t.id, t.balance])) === treasBefore, 'أرصدة كل الخزائن زي ما هي')
+  assert((await scalar('SELECT COUNT(*) AS v FROM payments')) === payRowsBefore, 'مفيش حركة اتسجلت في المدفوعات')
+  const st2 = await getCustomerStatement(c2.id)
+  const adjRow = st2.entries.find((e) => e.type === 'adjustment')
+  assert(!!adjRow && near(adjRow.credit, 75.5) && /سماح/.test(adjRow.description), 'الحركة ظاهرة في كشف الحساب دائنة بالسبب')
+  assert(near(st2.entries.reduce((s, e) => s + e.debit - e.credit, 0), st2.balance), 'كشف الحساب متطابق مع الرصيد')
+  const entries2 = await buildLedger()
+  const unbalanced2 = entries2.filter((e) => Math.abs(e.lines.reduce((s, l) => s + l.debit - l.credit, 0)) > 0.01)
+  const ar2 = entries2.flatMap((e) => e.lines).filter((l) => l.role === 'ar').reduce((s, l) => s + l.debit - l.credit, 0)
+  assert(unbalanced2.length === 0 && near(ar2, 124.5), 'القيود متوازنة وحساب العملاء = 124.5')
+  assert(entries2.some((e) => e.ref.startsWith('CA-') && e.lines.some((l) => l.role === 'sales_discounts' && near(l.debit, 75.5))), 'قيد الخصم: خصومات المبيعات مدين / العملاء دائن')
+  const full = (await deduct(c2.id, 124.5, '', actor(admin))) as { balance: number }
+  assert(near(full.balance, 0), 'خصم باقي الرصيد كله مسموح')
+  assert((await errorOf(() => deduct(c2.id, 1, '', actor(admin)))).includes('أكبر من رصيد'), 'مفيش خصم على رصيد صفر')
+  assert((await listCustomers()).length > 0, 'قايمة العملاء شغالة')
 
   console.log(`\n${passed} passed, ${failed} failed`)
   process.exit(failed ? 1 : 0)
