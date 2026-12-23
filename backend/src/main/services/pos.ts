@@ -1,4 +1,5 @@
 import { getDb } from '../db'
+import { assertCustomerInScope } from './customers'
 import { getTempItemProductId, getWalkInCustomerId } from '../db/seed'
 import { branchesEnabled, branchWarehouseFilter, currentBranchId, requireBranchId } from './branchScope'
 import { getOpenSession } from './cashSession'
@@ -180,6 +181,8 @@ export async function checkout(
     }
 
     // تسوية اختيارية: خصم قيمة من رصيد المورد المرتبط بنفس العميل بدل ما تتحسب دَين عليه
+    if (!isWalkInSelection) await assertCustomerInScope(customerId)
+
     let settledAmount = 0
     let settlementVendorId: number | null = null
     if (!isWalkInSelection && input.vendorSettlementAmount && input.vendorSettlementAmount > 0) {

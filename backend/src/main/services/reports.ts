@@ -474,15 +474,16 @@ async function vendorsReport(filter: ReportFilter): Promise<ReportResult> {
 async function customersAnalysis(filter: ReportFilter): Promise<ReportResult> {
   const db = getDb()
   const { sql: dateSql, args: dateArgs } = dateConditions(filter, 'i.created_at', 'i.branch_id')
+  const cbf = branchFilter('c.branch_id')
   const rs = await db.execute({
     sql: `SELECT c.name, c.balance, c.loyalty_points AS loyaltyPoints,
                  COUNT(i.id) AS invoiceCount, COALESCE(SUM(i.total), 0) AS totalPurchases
           FROM customers c
           LEFT JOIN sales_invoices i ON i.customer_id = c.id AND i.deleted_at IS NULL ${dateSql}
-          WHERE c.deleted_at IS NULL AND c.is_walk_in = 0
+          WHERE c.deleted_at IS NULL AND c.is_walk_in = 0 AND ${cbf.sql}
           GROUP BY c.id
           ORDER BY totalPurchases DESC`,
-    args: dateArgs
+    args: [...dateArgs, ...cbf.args] as any
   })
   const rows = rs.rows.map((r: any) => ({
     name: r.name,
@@ -1040,9 +1041,11 @@ async function financialSummary(filter: ReportFilter): Promise<ReportResult> {
     sql: `SELECT COALESCE(SUM(amount), 0) AS expenses FROM expenses WHERE deleted_at IS NULL ${dateSql}`,
     args: dateArgs
   })
-  const customersDebtRs = await db.execute(
-    "SELECT COALESCE(SUM(balance), 0) AS debt FROM customers WHERE deleted_at IS NULL AND balance > 0"
-  )
+  const debtBf = branchFilter('branch_id')
+  const customersDebtRs = await db.execute({
+    sql: `SELECT COALESCE(SUM(balance), 0) AS debt FROM customers WHERE deleted_at IS NULL AND balance > 0 AND ${debtBf.sql}`,
+    args: debtBf.args as any
+  })
   const vendorsDebtRs = await db.execute(
     "SELECT COALESCE(SUM(balance), 0) AS debt FROM vendors WHERE deleted_at IS NULL AND balance > 0"
   )
@@ -1083,9 +1086,11 @@ async function financialSummary(filter: ReportFilter): Promise<ReportResult> {
 
 async function receivablesPayables(_filter: ReportFilter): Promise<ReportResult> {
   const db = getDb()
-  const customersRs = await db.execute(
-    "SELECT name, balance FROM customers WHERE deleted_at IS NULL AND balance <> 0 ORDER BY balance DESC"
-  )
+  const cbf = branchFilter('branch_id')
+  const customersRs = await db.execute({
+    sql: `SELECT name, balance FROM customers WHERE deleted_at IS NULL AND balance <> 0 AND ${cbf.sql} ORDER BY balance DESC`,
+    args: cbf.args as any
+  })
   const vendorsRs = await db.execute(
     "SELECT name, balance FROM vendors WHERE deleted_at IS NULL AND balance <> 0 ORDER BY balance DESC"
   )
@@ -1357,9 +1362,11 @@ export async function getOverviewSummary(filter: ReportFilter): Promise<Overview
   const vendorsDebtRs = await db.execute(
     "SELECT COALESCE(SUM(balance), 0) AS debt FROM vendors WHERE deleted_at IS NULL AND balance > 0"
   )
-  const customersDebtRs = await db.execute(
-    "SELECT COALESCE(SUM(balance), 0) AS debt FROM customers WHERE deleted_at IS NULL AND balance > 0"
-  )
+  const debtBf = branchFilter('branch_id')
+  const customersDebtRs = await db.execute({
+    sql: `SELECT COALESCE(SUM(balance), 0) AS debt FROM customers WHERE deleted_at IS NULL AND balance > 0 AND ${debtBf.sql}`,
+    args: debtBf.args as any
+  })
   const swc = await stockWarehouseCondition(db, 's.warehouse_id', filter.warehouseId)
   const stockValueRs = await db.execute({
     sql: `SELECT COALESCE(SUM(s.quantity * p.cost_price), 0) AS value

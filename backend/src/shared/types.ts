@@ -806,6 +806,16 @@ export interface CustomerView {
   linkedVendorId: number | null
   linkedVendorName: string | null
   linkedVendorBalance: number | null
+  branchId: number
+  branchName: string | null
+}
+
+export interface CustomerUpdateInput {
+  name: string
+  phone: string
+  address: string
+  notes: string
+  branchId?: number
 }
 
 export interface CustomerInput {
@@ -815,6 +825,8 @@ export interface CustomerInput {
   notes: string
   openingBalance: number
   loyaltyEnabled?: boolean
+  /** للأدمن بس (ميزة الفروع) */
+  branchId?: number
 }
 
 export interface VendorView {

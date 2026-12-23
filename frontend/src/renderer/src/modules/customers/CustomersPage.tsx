@@ -7,11 +7,18 @@ import { formatCurrency as currency } from '../../lib/currency'
 import { playSound } from '../../lib/sounds'
 import type { CustomerOpenInvoice, CustomerView, PaymentMethod, StatementView, VendorView } from '../../../../shared/types'
 
-const emptyForm = { name: '', phone: '', address: '', notes: '', openingBalance: '0', loyaltyEnabled: true }
+const emptyForm = { name: '', phone: '', address: '', notes: '', openingBalance: '0', loyaltyEnabled: true, branchId: '' }
 
 export function CustomersPage(): JSX.Element {
   const { t } = useTranslation()
   const user = useAppStore((s) => s.user)
+  const branchesEnabled = useAppStore((s) => s.branchesEnabled)
+  const branches = useAppStore((s) => s.branches)
+  const activeBranch = useAppStore((s) => s.activeBranch)
+  const isAdmin = user?.role === 'admin'
+  const pickBranch = branchesEnabled && isAdmin
+  const showBranch = pickBranch && activeBranch === 'all'
+  const [editFor, setEditFor] = useState<CustomerView | null>(null)
   const [customers, setCustomers] = useState<CustomerView[]>([])
   const [search, setSearch] = useState('')
   const [showForm, setShowForm] = useState(false)
@@ -55,12 +62,50 @@ export function CustomersPage(): JSX.Element {
       address: form.address.trim(),
       notes: form.notes.trim(),
       openingBalance: Number(form.openingBalance) || 0,
-      loyaltyEnabled: form.loyaltyEnabled
+      loyaltyEnabled: form.loyaltyEnabled,
+      branchId: pickBranch ? Number(form.branchId) || undefined : undefined
     })
     playSound('save')
     setForm(emptyForm)
     setShowForm(false)
     refresh()
+  }
+
+  function openAdd(): void {
+    const current = activeBranch && activeBranch !== 'all' ? activeBranch : activeBranch === 'all' ? '' : String(user?.branchId ?? '')
+    setForm({ ...emptyForm, branchId: current })
+    setShowForm(true)
+  }
+
+  function openEdit(c: CustomerView): void {
+    setForm({ ...emptyForm, name: c.name, phone: c.phone ?? '', address: c.address ?? '', notes: c.notes ?? '', branchId: String(c.branchId) })
+    setEditFor(c)
+  }
+
+  async function handleEdit(e: FormEvent): Promise<void> {
+    e.preventDefault()
+    if (!editFor) return
+    try {
+      await window.api.customers.update(editFor.id, {
+        name: form.name.trim(),
+        phone: form.phone.trim(),
+        address: form.address.trim(),
+        notes: form.notes.trim(),
+        branchId: pickBranch ? Number(form.branchId) || undefined : undefined
+      })
+      playSound('save')
+      setEditFor(null)
+      setForm(emptyForm)
+    } catch (err: any) {
+      await alertDialog(err?.message ?? 'تعذر تعديل العميل')
+    }
+    refresh()
+  }
+
+  function closeForm(): void {
+    setShowForm(false)
+    setEditFor(null)
+    setForm(emptyForm)
   }
 
   async function openStatement(customer: CustomerView): Promise<void> {
@@ -153,7 +198,7 @@ export function CustomersPage(): JSX.Element {
         style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
       >
         <h1>{t('parties.customersTitle')}</h1>
-        <button className="qcp-btn qcp-btn-primary" onClick={() => setShowForm(true)}>
+        <button className="qcp-btn qcp-btn-primary" onClick={openAdd}>
           + {t('parties.addCustomer')}
         </button>
       </div>
@@ -196,6 +241,7 @@ export function CustomersPage(): JSX.Element {
             <div style={{ fontWeight: 700, marginBottom: 2 }}>{c.name}</div>
             <div style={{ color: 'var(--qcp-ink-faint)', fontSize: 12 }}>{c.phone || '—'}</div>
             {c.address && <div style={{ color: 'var(--qcp-ink-faint)', fontSize: 11.5 }}>{c.address}</div>}
+            {showBranch && <div style={{ fontSize: 11.5, marginTop: 2 }}>🏬 {c.branchName}</div>}
             <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 10, fontSize: 13 }}>
               <span>{t('parties.balance')}</span>
               <strong>{currency(c.balance)}</strong>
@@ -211,6 +257,19 @@ export function CustomersPage(): JSX.Element {
               <input type="checkbox" checked={c.loyaltyEnabled} onChange={() => handleToggleLoyalty(c)} />
               {t('parties.loyaltyEnabledForCustomer')}
             </label>
+
+            {isAdmin && (
+              <button
+                className="qcp-btn qcp-btn-secondary"
+                style={{ marginTop: 8, marginInlineEnd: 6, padding: '2px 8px', fontSize: 11 }}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  openEdit(c)
+                }}
+              >
+                ✏️ تعديل
+              </button>
+            )}
 
             {user?.role === 'admin' && c.balance > 0 && (
               <button
@@ -287,17 +346,37 @@ export function CustomersPage(): JSX.Element {
         {customers.length === 0 && <p style={{ color: 'var(--qcp-ink-faint)' }}>—</p>}
       </div>
 
-      {showForm && (
+      {(showForm || editFor) && (
         <div className="qcp-modal-backdrop">
           <form
             className="qcp-modal"
             onClick={(e) => e.stopPropagation()}
-            onSubmit={handleSubmit}
+            onSubmit={editFor ? handleEdit : handleSubmit}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && (e.target as HTMLElement).tagName !== 'TEXTAREA') e.preventDefault()
             }}
           >
-            <h2 style={{ marginTop: 0 }}>{t('parties.addCustomer')}</h2>
+            <h2 style={{ marginTop: 0 }}>{editFor ? 'تعديل العميل' : t('parties.addCustomer')}</h2>
+            {pickBranch && (
+              <div className="qcp-field">
+                <label>الفرع</label>
+                <select
+                  className="qcp-select"
+                  required
+                  value={form.branchId}
+                  onChange={(e) => setForm((f) => ({ ...f, branchId: e.target.value }))}
+                >
+                  <option value="">اختار الفرع</option>
+                  {branches
+                    .filter((b) => b.active || String(b.id) === form.branchId)
+                    .map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
+            )}
             <div className="qcp-field">
               <label>{t('parties.name')}</label>
               <input
@@ -323,15 +402,17 @@ export function CustomersPage(): JSX.Element {
                 onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
               />
             </div>
-            <div className="qcp-field">
-              <label>{t('parties.openingBalance')}</label>
-              <input
-                className="qcp-input"
-                type="number"
-                value={form.openingBalance}
-                onChange={(e) => setForm((f) => ({ ...f, openingBalance: e.target.value }))}
-              />
-            </div>
+            {!editFor && (
+              <div className="qcp-field">
+                <label>{t('parties.openingBalance')}</label>
+                <input
+                  className="qcp-input"
+                  type="number"
+                  value={form.openingBalance}
+                  onChange={(e) => setForm((f) => ({ ...f, openingBalance: e.target.value }))}
+                />
+              </div>
+            )}
             <div className="qcp-field">
               <label>{t('parties.notes')}</label>
               <input
@@ -340,19 +421,21 @@ export function CustomersPage(): JSX.Element {
                 onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
               />
             </div>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, marginBottom: 14 }}>
-              <input
-                type="checkbox"
-                checked={form.loyaltyEnabled}
-                onChange={(e) => setForm((f) => ({ ...f, loyaltyEnabled: e.target.checked }))}
-              />
-              {t('parties.loyaltyEnabledForCustomer')}
-            </label>
+            {!editFor && (
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, marginBottom: 14 }}>
+                <input
+                  type="checkbox"
+                  checked={form.loyaltyEnabled}
+                  onChange={(e) => setForm((f) => ({ ...f, loyaltyEnabled: e.target.checked }))}
+                />
+                {t('parties.loyaltyEnabledForCustomer')}
+              </label>
+            )}
             <div style={{ display: 'flex', gap: 10 }}>
               <button className="qcp-btn qcp-btn-primary" type="submit">
                 {t('parties.save')}
               </button>
-              <button className="qcp-btn qcp-btn-secondary" type="button" onClick={() => setShowForm(false)}>
+              <button className="qcp-btn qcp-btn-secondary" type="button" onClick={closeForm}>
                 {t('parties.cancel')}
               </button>
             </div>

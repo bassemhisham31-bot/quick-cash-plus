@@ -118,17 +118,18 @@ function buildMonthlyReport(title: string, partyLabel: string, rows: DueRow[], f
  */
 export async function customerDueDatesReport(filter: ReportFilter): Promise<ReportResult> {
   const db = getDb()
-  const bf = branchFilter('branch_id')
-  const customers = await db.execute(
-    'SELECT id, name, balance FROM customers WHERE deleted_at IS NULL AND is_walk_in = 0 AND balance > 0.005 ORDER BY name'
-  )
+  const cbf = branchFilter('branch_id')
+  const customers = await db.execute({
+    sql: `SELECT id, name, balance FROM customers WHERE deleted_at IS NULL AND is_walk_in = 0 AND balance > 0.005 AND ${cbf.sql} ORDER BY name`,
+    args: cbf.args as any
+  })
   const rows: DueRow[] = []
   for (const c of customers.rows as any[]) {
     const inv = await db.execute({
       sql: `SELECT number, created_at, due_date, total - paid AS due FROM sales_invoices
-            WHERE customer_id = ? AND deleted_at IS NULL AND payment_method IN ('credit', 'mixed') AND total - paid > 0.005 AND ${bf.sql}
+            WHERE customer_id = ? AND deleted_at IS NULL AND payment_method IN ('credit', 'mixed') AND total - paid > 0.005
             ORDER BY created_at DESC, id DESC`,
-      args: [c.id, ...bf.args] as any
+      args: [c.id]
     })
     let remaining = Number(c.balance)
     for (const i of inv.rows as any[]) {

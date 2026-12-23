@@ -52,6 +52,7 @@ import type {
   Category,
   CloseRestaurantOrderInput,
   CustomerInput,
+  CustomerUpdateInput,
   DeliveryDriver,
   DeliveryOrderListRow,
   DeliveryStatus,
@@ -787,6 +788,8 @@ const api = {
   customers: {
     list: (search = ''): Promise<CustomerView[]> => invoke('customers:list', search),
     create: (input: CustomerInput): Promise<CustomerView> => invoke('customers:create', input),
+    update: (customerId: number, input: CustomerUpdateInput): Promise<CustomerView> =>
+      invoke('customers:update', customerId, input),
     getStatement: (customerId: number): Promise<StatementView> =>
       invoke('customers:getStatement', customerId),
     recordPayment: (

@@ -1,4 +1,5 @@
 import { getDb } from '../db'
+import { assertCustomerInScope } from './customers'
 import { assertBranchAccess, branchesEnabled, branchFilter, branchScope, currentBranchId, requireBranchId } from './branchScope'
 import { SALE_PAY_LINES_SQL } from './salePayments'
 import type {
@@ -337,6 +338,7 @@ export async function createVoucher(input: VoucherInput, userId: number): Promis
   try {
     if (input.type === 'receipt' && input.partyType === 'customer') {
       if (!input.partyId) throw new Error('اختار العميل')
+      await assertCustomerInScope(input.partyId)
       const c = await tx.execute({ sql: 'SELECT name FROM customers WHERE id = ?', args: [input.partyId] })
       if (!c.rows[0]) throw new Error('العميل غير موجود')
       partyName = (c.rows[0] as any).name

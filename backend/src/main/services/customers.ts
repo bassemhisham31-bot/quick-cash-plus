@@ -1,10 +1,12 @@
 import { getDb } from '../db'
 import { isActorMeta } from '../../shared/activityActor'
-import { assertBranchAccess, requireBranchId } from './branchScope'
+import { assertBranchAccess, branchFilter, branchScope, branchesEnabled, requireBranchId } from './branchScope'
+import { resolveUserBranchId } from './branches'
 import { invoiceOutstanding } from './salePayments'
 import type {
   CustomerInput,
   CustomerOpenInvoice,
+  CustomerUpdateInput,
   CustomerView,
   PaymentMethod,
   StatementEntry,
@@ -12,9 +14,10 @@ import type {
 } from '../../shared/types'
 
 const CUSTOMER_SELECT = `
-  SELECT c.*, v.name AS linkedVendorName, v.balance AS linkedVendorBalance
+  SELECT c.*, v.name AS linkedVendorName, v.balance AS linkedVendorBalance, br.name AS branchName
   FROM customers c
   LEFT JOIN vendors v ON v.id = c.linked_vendor_id
+  LEFT JOIN branches br ON br.id = c.branch_id
 `
 
 function mapRow(r: any): CustomerView {
@@ -31,8 +34,25 @@ function mapRow(r: any): CustomerView {
     createdAt: r.created_at,
     linkedVendorId: r.linked_vendor_id != null ? Number(r.linked_vendor_id) : null,
     linkedVendorName: r.linkedVendorName ?? null,
-    linkedVendorBalance: r.linkedVendorBalance != null ? Number(r.linkedVendorBalance) : null
+    linkedVendorBalance: r.linkedVendorBalance != null ? Number(r.linkedVendorBalance) : null,
+    branchId: Number(r.branch_id),
+    branchName: r.branchName ?? null
   }
+}
+
+/** العميل لازم يكون تابع لنطاق الفرع الحالي (العميل النقدي الافتراضي مشترك بين كل الفروع) */
+export async function assertCustomerInScope(customerId: number): Promise<void> {
+  const rs = await getDb().execute({ sql: 'SELECT branch_id, is_walk_in FROM customers WHERE id = ?', args: [customerId] })
+  const row = rs.rows[0] as any
+  if (row && !row.is_walk_in) assertBranchAccess(row.branch_id, 'العميل')
+}
+
+/** فرع العميل عند الإضافة/التعديل: الأدمن يختار أي فرع نشط، وغيره على فرعه بس */
+async function customerBranchId(requested: number | undefined): Promise<number> {
+  if (!branchesEnabled()) return requireBranchId()
+  const store = branchScope.getStore()
+  if (store && !store.isAdmin) return store.homeBranchId
+  return resolveUserBranchId(requested ?? requireBranchId())
 }
 
 export async function getCustomerPhoneAndName(customerId: number): Promise<{ name: string; phone: string | null } | null> {
@@ -53,31 +73,56 @@ async function fetchCustomerView(customerId: number): Promise<CustomerView> {
 export async function listCustomers(search = ''): Promise<CustomerView[]> {
   const db = getDb()
   const term = `%${search.trim()}%`
+  const bf = branchFilter('c.branch_id')
   const rs = await db.execute({
     sql: `${CUSTOMER_SELECT}
           WHERE c.deleted_at IS NULL AND c.is_walk_in = 0
             AND (? = '%%' OR c.name LIKE ? OR c.phone LIKE ?)
+            AND ${bf.sql}
           ORDER BY c.name`,
-    args: [term, term, term]
+    args: [term, term, term, ...bf.args] as any
   })
   return rs.rows.map(mapRow)
 }
 
 export async function createCustomer(input: CustomerInput): Promise<CustomerView> {
   const db = getDb()
+  const branchId = await customerBranchId(input.branchId)
   const rs = await db.execute({
-    sql: `INSERT INTO customers (name, phone, address, balance, loyalty_points, notes, loyalty_enabled)
-          VALUES (?, ?, ?, ?, 0, ?, ?)`,
+    sql: `INSERT INTO customers (name, phone, address, balance, loyalty_points, notes, loyalty_enabled, branch_id)
+          VALUES (?, ?, ?, ?, 0, ?, ?, ?)`,
     args: [
       input.name.trim(),
       input.phone.trim() || null,
       input.address?.trim() || null,
       input.openingBalance || 0,
       input.notes.trim() || null,
-      input.loyaltyEnabled === false ? 0 : 1
+      input.loyaltyEnabled === false ? 0 : 1,
+      branchId
     ]
   })
   return fetchCustomerView(Number(rs.lastInsertRowid))
+}
+
+/** تعديل بيانات العميل وفرعه (للأدمن بس). الرصيد وكشف الحساب بيتنقلوا مع العميل، والفواتير القديمة بتفضل على فرعها. */
+export async function updateCustomer(customerId: number, input: CustomerUpdateInput, actor?: unknown): Promise<CustomerView> {
+  const db = getDb()
+  const userId = isActorMeta(actor) ? actor.userId : null
+  const user = userId ? ((await db.execute({ sql: 'SELECT role FROM users WHERE id = ?', args: [userId] })).rows[0] as any) : null
+  if (user?.role !== 'admin') throw new Error('تعديل العميل للأدمن فقط')
+  const row = (await db.execute({ sql: 'SELECT branch_id, is_walk_in FROM customers WHERE id = ? AND deleted_at IS NULL', args: [customerId] })).rows[0] as any
+  if (!row) throw new Error('العميل غير موجود')
+  if (row.is_walk_in) throw new Error('العميل النقدي الافتراضي لا يمكن تعديله')
+  assertBranchAccess(row.branch_id, 'العميل')
+  const name = (input.name ?? '').trim()
+  if (!name) throw new Error('اسم العميل مطلوب')
+  const branchId =
+    input.branchId === undefined || input.branchId === Number(row.branch_id) ? Number(row.branch_id) : await customerBranchId(input.branchId)
+  await db.execute({
+    sql: 'UPDATE customers SET name = ?, phone = ?, address = ?, notes = ?, branch_id = ? WHERE id = ?',
+    args: [name, input.phone?.trim() || null, input.address?.trim() || null, input.notes?.trim() || null, branchId, customerId]
+  })
+  return fetchCustomerView(customerId)
 }
 
 /**
@@ -85,6 +130,7 @@ export async function createCustomer(input: CustomerInput): Promise<CustomerView
  * مسموح حتى لو عليه/ليه رصيد (الواجهة بتحذّر بالرصيد قبل التأكيد)، والرصيد بيفضل مكتوب في سجله المحذوف.
  */
 export async function deleteCustomer(customerId: number, actor?: unknown): Promise<{ id: number; name: string; balance: number }> {
+  await assertCustomerInScope(customerId)
   const db = getDb()
   const userId = isActorMeta(actor) ? actor.userId : null
   const user = userId ? ((await db.execute({ sql: 'SELECT role FROM users WHERE id = ?', args: [userId] })).rows[0] as any) : null
@@ -97,6 +143,7 @@ export async function deleteCustomer(customerId: number, actor?: unknown): Promi
 }
 
 export async function updateCustomerLoyaltyEnabled(customerId: number, enabled: boolean): Promise<CustomerView> {
+  await assertCustomerInScope(customerId)
   const db = getDb()
   await db.execute({
     sql: 'UPDATE customers SET loyalty_enabled = ? WHERE id = ?',
@@ -107,6 +154,7 @@ export async function updateCustomerLoyaltyEnabled(customerId: number, enabled: 
 
 /** يربط عميل بمورد باعتبارهما نفس الشخص — للعرض/التقارير وتفعيل خيار التسوية وقت البيع فقط، بدون أي خصم تلقائي بين الرصيدين. */
 export async function linkCustomerVendor(customerId: number, vendorId: number): Promise<CustomerView> {
+  await assertCustomerInScope(customerId)
   const db = getDb()
   const conflictRs = await db.execute({
     sql: 'SELECT id FROM customers WHERE linked_vendor_id = ? AND id != ? AND deleted_at IS NULL',
@@ -119,12 +167,14 @@ export async function linkCustomerVendor(customerId: number, vendorId: number): 
 }
 
 export async function unlinkCustomerVendor(customerId: number): Promise<CustomerView> {
+  await assertCustomerInScope(customerId)
   const db = getDb()
   await db.execute({ sql: 'UPDATE customers SET linked_vendor_id = NULL WHERE id = ?', args: [customerId] })
   return fetchCustomerView(customerId)
 }
 
 export async function getCustomerStatement(customerId: number): Promise<StatementView> {
+  await assertCustomerInScope(customerId)
   const db = getDb()
   const customerRs = await db.execute({ sql: 'SELECT * FROM customers WHERE id = ?', args: [customerId] })
   const customer = customerRs.rows[0] as any
@@ -188,6 +238,7 @@ export async function recordCustomerPayment(
   note: string,
   userId: number
 ): Promise<CustomerView> {
+  await assertCustomerInScope(customerId)
   const db = getDb()
   await db.execute({
     sql: `INSERT INTO payments (party_type, party_id, amount, method, note, user_id)
@@ -207,6 +258,7 @@ export async function recordCustomerPayment(
  * مسموح بمبلغ لحد رصيد العميل المدين الحالي بس (مفيش تحويل لرصيد دائن).
  */
 export async function deductCustomerBalance(customerId: number, amount: number, note: string, actor?: unknown): Promise<CustomerView> {
+  await assertCustomerInScope(customerId)
   const db = getDb()
   const userId = isActorMeta(actor) ? actor.userId : null
   const user = userId ? ((await db.execute({ sql: 'SELECT role FROM users WHERE id = ?', args: [userId] })).rows[0] as any) : null
@@ -238,6 +290,7 @@ export async function deductCustomerBalance(customerId: number, amount: number, 
 
 /** فواتير العميل اللي لسه عليها متبقي (آجل / مقسّم) — لشاشة تصحيح «الفاتورة كانت نقدي» */
 export async function listCustomerOpenInvoices(customerId: number): Promise<CustomerOpenInvoice[]> {
+  await assertCustomerInScope(customerId)
   const db = getDb()
   const rs = await db.execute({
     sql: `SELECT id, number, created_at, total, paid, payment_method FROM sales_invoices

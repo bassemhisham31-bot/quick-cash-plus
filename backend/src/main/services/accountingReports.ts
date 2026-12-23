@@ -341,9 +341,10 @@ export async function runAccountingReport(type: AccountingReportType, f: Account
     case 'customers_aging':
     case 'vendors_aging': {
       const isCustomer = type === 'customers_aging'
+      const cbf = branchFilter('branch_id')
       const parties = await db.execute(
         isCustomer
-          ? 'SELECT id, name, balance FROM customers WHERE deleted_at IS NULL AND is_walk_in = 0 AND balance > 0.005 ORDER BY name'
+          ? { sql: `SELECT id, name, balance FROM customers WHERE deleted_at IS NULL AND is_walk_in = 0 AND balance > 0.005 AND ${cbf.sql} ORDER BY name`, args: cbf.args as any }
           : 'SELECT id, name, balance FROM vendors WHERE deleted_at IS NULL AND balance > 0.005 ORDER BY name'
       )
       const rows: Record<string, string | number>[] = []
@@ -381,9 +382,10 @@ export async function runAccountingReport(type: AccountingReportType, f: Account
     case 'customer_balances':
     case 'vendor_balances': {
       const isCustomer = type === 'customer_balances'
+      const cbf = branchFilter('branch_id')
       const rs = await db.execute(
         isCustomer
-          ? 'SELECT name, phone, balance FROM customers WHERE deleted_at IS NULL AND is_walk_in = 0 AND ABS(balance) > 0.005 ORDER BY balance DESC'
+          ? { sql: `SELECT name, phone, balance FROM customers WHERE deleted_at IS NULL AND is_walk_in = 0 AND ABS(balance) > 0.005 AND ${cbf.sql} ORDER BY balance DESC`, args: cbf.args as any }
           : 'SELECT name, phone, balance FROM vendors WHERE deleted_at IS NULL AND ABS(balance) > 0.005 ORDER BY balance DESC'
       )
       const rows = (rs.rows as any[]).map((r) => ({

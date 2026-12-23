@@ -162,7 +162,8 @@ import {
   settleCreditInvoice,
   deductCustomerBalance,
   unlinkCustomerVendor,
-  updateCustomerLoyaltyEnabled
+  updateCustomerLoyaltyEnabled,
+  updateCustomer
 } from './services/customers'
 import {
   createVendor,
@@ -275,6 +276,7 @@ import type {
   CheckoutInput,
   CloseRestaurantOrderInput,
   CustomerInput,
+  CustomerUpdateInput,
   DeviceSettings,
   EmployeeInput,
   EmployeeTransactionInput,
@@ -400,6 +402,8 @@ export function buildHandlerMap(): Record<string, ChannelHandler> {
 
     'customers:list': (search: string) => listCustomers(search),
     'customers:create': (input: CustomerInput) => createCustomer(input),
+    'customers:update': (customerId: number, input: CustomerUpdateInput, ...rest: unknown[]) =>
+      updateCustomer(customerId, input, rest[rest.length - 1]),
     // آخر argument هو اللي السيرفر بيضيفه من التوكن — ناخد الأخير عشان أي argument زيادة من العميل ما يتحسبش هوية
     'customers:delete': (customerId: number, ...rest: unknown[]) => deleteCustomer(customerId, rest[rest.length - 1]),
     'customers:getStatement': (customerId: number) => getCustomerStatement(customerId),
