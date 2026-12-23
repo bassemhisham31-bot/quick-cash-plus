@@ -169,6 +169,7 @@ export function SettingsPage(): JSX.Element {
 /** صلاحيات مش شاشات — تفاصيل جوه الشاشات (الشاشات نفسها بتتبني من NAV_ITEMS + VIEW_PERMISSIONS) */
 const EXTRA_PERMISSIONS: { code: string; label: string; icon: string }[] = [
   { code: 'users.manage', label: 'المستخدمون والصلاحيات', icon: '👤' },
+  { code: 'profit.view', label: 'رؤية الأرباح (اللوحة والتقارير)', icon: '💰' },
   { code: 'pos.editPrice', label: 'تعديل السعر أثناء البيع', icon: '✏️' },
   { code: 'pos.return', label: 'مرتجع من شاشة البيع', icon: '↩️' },
   { code: 'pos.deleteItem', label: 'حذف/تقليل صنف من الفاتورة أو الطلب', icon: '🗑' },

@@ -2,6 +2,7 @@ import { getDb } from '../db'
 import { getDefaultWarehouseId } from '../db/seed'
 import { branchFilter } from './branchScope'
 import { getOpenSession } from './cashSession'
+import { canViewProfit } from './profitAccess'
 import { SALE_PAY_LINES_SQL } from './salePayments'
 import type {
   CategorySalesItem,
@@ -62,7 +63,7 @@ export async function getDashboardSummary(): Promise<DashboardSummary> {
   return {
     todaySales: Number(salesRow.totalSales),
     todayInvoiceCount: Number(salesRow.cnt),
-    todayProfit: Number(salesRow.profit),
+    todayProfit: (await canViewProfit()) ? Number(salesRow.profit) : null,
     lowStockCount: Number(lowStockRow.cnt),
     expiringSoonCount: Number(expiringRow.cnt),
     dayIsOpen: !!session

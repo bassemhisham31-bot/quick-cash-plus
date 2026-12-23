@@ -144,11 +144,13 @@ export function DashboardPage(): JSX.Element {
           <div className="qcp-kpi-value">{currency(summary.todaySales)}</div>
           <div className="qcp-kpi-label">{t('dashboard.todaySales')}</div>
         </div>
-        <div className="qcp-card">
-          <div className="qcp-icon-badge green">📈</div>
-          <div className="qcp-kpi-value">{currency(summary.todayProfit)}</div>
-          <div className="qcp-kpi-label">{t('dashboard.todayProfit')}</div>
-        </div>
+        {summary.todayProfit !== null && (
+          <div className="qcp-card">
+            <div className="qcp-icon-badge green">📈</div>
+            <div className="qcp-kpi-value">{currency(summary.todayProfit)}</div>
+            <div className="qcp-kpi-label">{t('dashboard.todayProfit')}</div>
+          </div>
+        )}
         <div className="qcp-card">
           <div className="qcp-icon-badge purple">🧾</div>
           <div className="qcp-kpi-value">{summary.todayInvoiceCount}</div>

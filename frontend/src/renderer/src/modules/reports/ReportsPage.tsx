@@ -111,9 +111,10 @@ function ReportBuilderTab({ warehouses }: { warehouses: Warehouse[] }): JSX.Elem
   const disabledFeatures = useAppStore((s) => s.disabledFeatures)
   const branchesEnabled = useAppStore((s) => s.branchesEnabled)
   const isAdminUser = useAppStore((s) => s.user?.role === 'admin')
+  const showProfit = useAppStore((s) => s.user?.role === 'admin' || !!s.user?.permissions.includes('profit.view'))
   const availableOptions = REPORT_OPTIONS.filter(
     (opt) =>
-      !disabledFeatures.includes(`report:${opt.type}`) && (opt.type !== 'branch_comparison' || (branchesEnabled && isAdminUser))
+      !disabledFeatures.includes(`report:${opt.type}`) && (opt.type !== 'branch_comparison' || (branchesEnabled && isAdminUser)) && (opt.type !== 'profit_loss' || showProfit)
   )
   const [warehouseId, setWarehouseId] = useState<number | null>(null)
   const [dateFrom, setDateFrom] = useState('')
@@ -621,7 +622,7 @@ function OverviewTab({ warehouses }: { warehouses: Warehouse[] }): JSX.Element {
         { key: 'value', label: t('reports.valueColumn'), align: 'end' }
       ],
       rows: [
-        { metric: t('reports.netProfitAfterExpenses'), value: summary.netProfitAfterExpenses.value },
+        ...(summary.netProfitAfterExpenses ? [{ metric: t('reports.netProfitAfterExpenses'), value: summary.netProfitAfterExpenses.value }] : []),
         { metric: t('reports.totalExpenses'), value: summary.totalExpenses.value },
         { metric: t('reports.totalReturns'), value: summary.totalReturns.value },
         { metric: t('reports.totalSales'), value: summary.totalSales.value },
@@ -673,22 +674,26 @@ function OverviewTab({ warehouses }: { warehouses: Warehouse[] }): JSX.Element {
         </div>
       )}
 
-      <div className="qcp-pill accent" style={{ marginBottom: 16 }}>
-        {t('reports.profitCalcMethod')}: {t('reports.profitCalcExpensesDeducted')}
-      </div>
+      {summary?.netProfitAfterExpenses && (
+        <div className="qcp-pill accent" style={{ marginBottom: 16 }}>
+          {t('reports.profitCalcMethod')}: {t('reports.profitCalcExpensesDeducted')}
+        </div>
+      )}
 
       {loading && <p>{t('common.loading')}</p>}
 
       {!loading && summary && (
         <div className="qcp-grid qcp-grid-4">
-          <div className="qcp-card">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span className="qcp-icon-badge green">📈</span>
-              <TrendBadge percent={summary.netProfitAfterExpenses.changePercent} />
+          {summary.netProfitAfterExpenses && (
+            <div className="qcp-card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="qcp-icon-badge green">📈</span>
+                <TrendBadge percent={summary.netProfitAfterExpenses.changePercent} />
+              </div>
+              <div className="qcp-kpi-value">{currency(summary.netProfitAfterExpenses.value)}</div>
+              <div className="qcp-kpi-label">{t('reports.netProfitAfterExpenses')}</div>
             </div>
-            <div className="qcp-kpi-value">{currency(summary.netProfitAfterExpenses.value)}</div>
-            <div className="qcp-kpi-label">{t('reports.netProfitAfterExpenses')}</div>
-          </div>
+          )}
           <div className="qcp-card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span className="qcp-icon-badge orange">💸</span>

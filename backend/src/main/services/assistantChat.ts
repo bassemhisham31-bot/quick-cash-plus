@@ -45,7 +45,7 @@ async function buildStoreContext(allowedSections: string[]): Promise<string> {
   if (allow('dashboard') || allow('pos') || allow('inventory')) {
     const summary = await getDashboardSummary()
     parts.push(
-      `مبيعات اليوم: ${summary.todaySales} (${summary.todayInvoiceCount} فاتورة)، الربح التقديري لليوم: ${summary.todayProfit}، حالة الوردية: ${summary.dayIsOpen ? 'مفتوحة' : 'مقفولة'}.`
+      `مبيعات اليوم: ${summary.todaySales} (${summary.todayInvoiceCount} فاتورة)، ${summary.todayProfit === null ? '' : `الربح التقديري لليوم: ${summary.todayProfit}، `}حالة الوردية: ${summary.dayIsOpen ? 'مفتوحة' : 'مقفولة'}.`
     )
     if (allow('inventory')) {
       parts.push(`عدد الأصناف تحت حد التنبيه: ${summary.lowStockCount}. عدد الأصناف القريبة من انتهاء الصلاحية: ${summary.expiringSoonCount}.`)

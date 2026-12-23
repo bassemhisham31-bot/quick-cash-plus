@@ -994,7 +994,8 @@ export interface InvoiceLineDetail extends InvoiceLineView {
 export interface DashboardSummary {
   todaySales: number
   todayInvoiceCount: number
-  todayProfit: number
+  /** null = المستخدم مالوش صلاحية رؤية الأرباح */
+  todayProfit: number | null
   lowStockCount: number
   expiringSoonCount: number
   dayIsOpen: boolean
@@ -1258,7 +1259,7 @@ export interface OverviewMetric {
 }
 
 export interface OverviewSummary {
-  netProfitAfterExpenses: OverviewMetric
+  netProfitAfterExpenses: OverviewMetric | null
   totalExpenses: OverviewMetric
   totalReturns: OverviewMetric
   totalSales: OverviewMetric
@@ -1719,7 +1720,9 @@ export const PERMISSIONS = [
   'events.manage',
   'attendance.manage',
   // شاشة «المنفذ» (migration 091)
-  'outlet.sell'
+  'outlet.sell',
+  // رؤية الأرباح والتكلفة في اللوحة والتقارير (migration 093)
+  'profit.view'
 ] as const
 
 export type Permission = (typeof PERMISSIONS)[number]

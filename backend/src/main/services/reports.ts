@@ -1,3 +1,4 @@
+import { canViewProfit } from './profitAccess'
 import { getDb } from '../db'
 import { getDefaultWarehouseId } from '../db/seed'
 import { branchesEnabled, branchFilter, branchScope, branchWarehouseFilter, currentBranchId, type SqlFilter } from './branchScope'
@@ -81,6 +82,7 @@ export async function runReport(type: ReportType, filter: ReportFilter): Promise
     case 'stock_permits':
       return stockPermitsReport(filter)
     case 'profit_loss':
+      if (!(await canViewProfit())) throw new Error('مالكش صلاحية رؤية الأرباح')
       return profitLoss(filter)
     case 'monthly_expenses':
       return monthlyExpenses(filter)
@@ -1001,6 +1003,18 @@ async function productPerformance(filter: ReportFilter): Promise<ReportResult> {
     const cost = Number(r.cost)
     return { name: r.name, qtySold: Number(r.qtySold), revenue, cost, profit: revenue - cost }
   })
+  if (!(await canViewProfit())) {
+    return {
+      title: 'أداء المنتجات',
+      columns: [
+        { key: 'name', label: 'الصنف' },
+        { key: 'qtySold', label: 'الكمية المباعة', align: 'end' },
+        { key: 'revenue', label: 'الإيراد', align: 'end' }
+      ],
+      rows: rows.map(({ name, qtySold, revenue }) => ({ name, qtySold, revenue })),
+      totals: { revenue: rows.reduce((s, r) => s + r.revenue, 0) }
+    }
+  }
   return {
     title: 'أداء المنتجات',
     columns: [
@@ -1226,7 +1240,7 @@ async function financialSummary(filter: ReportFilter): Promise<ReportResult> {
     { metric: 'إجمالي المبيعات', value: sales },
     { metric: 'عدد الفواتير', value: invoiceCount },
     { metric: 'إجمالي المصروفات', value: expenses },
-    { metric: 'صافي (تقديري)', value: sales - expenses },
+    ...((await canViewProfit()) ? [{ metric: 'صافي (تقديري)', value: sales - expenses }] : []),
     { metric: 'مديونية العملاء', value: customersDebt },
     { metric: 'مديونية الموردين (عليك)', value: vendorsDebt },
     { metric: 'قيمة المخزون الحالية', value: stockValue }
@@ -1537,7 +1551,7 @@ export async function getOverviewSummary(filter: ReportFilter): Promise<Overview
   })
 
   return {
-    netProfitAfterExpenses: metric(currentNetProfit, previousNetProfit),
+    netProfitAfterExpenses: (await canViewProfit()) ? metric(currentNetProfit, previousNetProfit) : null,
     totalExpenses: metric(current.expenses, previous.expenses),
     totalReturns: metric(current.returns, previous.returns),
     totalSales: metric(current.sales, previous.sales),

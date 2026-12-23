@@ -44,7 +44,7 @@ async function login(username: string, password: string): Promise<{ token: strin
   return { token: r.token, user: r.user, ok: r.ok === true, error: r.error }
 }
 
-const PERMS = ['pos.sell', 'expenses.manage', 'invoices.manage', 'reports.view', 'treasury.manage', 'inventory.manage', 'shifts.view', 'dashboard.view']
+const PERMS = ['pos.sell', 'expenses.manage', 'invoices.manage', 'reports.view', 'profit.view', 'treasury.manage', 'inventory.manage', 'shifts.view', 'dashboard.view']
 const product = (name: string, barcode: string, warehouseId: number) => ({
   name, barcode, categoryId: null, unitId: null, vendorId: null, costPrice: 40, retailPrice: 100, wholesalePrice: 90, wholesale2Price: 80,
   packPrice: 0, openingQuantity: 10, reorderPoint: 1, warehouseId, expiryDate: null, serialNumber: null, showInPos: true, serialTrackingEnabled: false, imageDataUrl: null

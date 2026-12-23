@@ -15,6 +15,7 @@ import { editionBlockReason, getEdition } from '../main/services/edition'
 import { convertToBaseChart, planBaseChart } from '../main/services/accountsChart'
 import { createDownloadSnapshot, runLocalBackup } from '../main/services/backup'
 import { branchScope } from '../main/services/branchScope'
+import { requestUser } from '../main/services/profitAccess'
 import { resolveBranchScope } from '../main/services/branches'
 import { timingSafeEqual } from 'crypto'
 import { printCapture, type DevicePrintProfile, type PrintJob } from '../main/services/printContext'
@@ -339,7 +340,7 @@ export function createApp(): express.Express {
       // نطاق الفرع (لو ميزة الفروع مفعّلة): المستخدم العادي على فرعه، والأدمن على اللي اختاره في الهيدر x-qcp-branch
       const scope = await resolveBranchScope(req.auth!.userId, req.headers['x-qcp-branch'] as string | undefined)
       const invoke = (): Promise<unknown> => (capture ? printCapture.run(capture, () => handler(...callArgs)) : handler(...callArgs))
-      const result = await branchScope.run(scope, invoke)
+      const result = await requestUser.run(req.auth!.userId, () => branchScope.run(scope, invoke))
       if (isMutating) await afterMutation(channel, actor)
       // التواريخ في القاعدة بـUTC — الواجهة بتشوفها بتوقيت العميل (QCP_TIMEZONE)
       res.json({ ok: true, result: shouldConvertChannel(channel) ? convertTimestampsDeep(result) : result, ...(capture ? { printJobs: capture.jobs } : {}) })
